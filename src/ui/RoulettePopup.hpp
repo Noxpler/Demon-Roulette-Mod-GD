@@ -37,6 +37,7 @@ private:
     bool m_isRolling = false;
 
     void onOpenSettings(cocos2d::CCObject* sender);
+    void onOpenHistory(cocos2d::CCObject* sender);
     void onRefreshList(cocos2d::CCObject* sender);
     void onStartOrSpin(cocos2d::CCObject* sender);
     void onGoToLevel(cocos2d::CCObject* sender);
@@ -46,6 +47,7 @@ private:
     void onLoadSave(cocos2d::CCObject* sender);
     void onRestart(cocos2d::CCObject* sender);
 
+    void showRunSummaryPopup(char const* title);
     void refreshUI();
     void updateActionButtons();
 };

@@ -8,6 +8,7 @@
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/ui/BasedButtonSprite.hpp>
 #include <Geode/ui/Notification.hpp>
+#include <Geode/utils/general.hpp>
 #include <matjson.hpp>
 
 #include <cmath>
@@ -229,10 +230,54 @@ class $modify(RoulettePlayLayer, PlayLayer) {
         bool m_cheatedThisAttempt = false;
         bool m_cheatNotifiedThisAttempt = false;
         bool m_hadNormal100AtStart = false;
+        CCLabelBMFont* m_goalHudLabel = nullptr;
+        std::string m_lastHudText;
     };
 
     static void onModify(auto& self) {
         (void)self.setHookPriority("PlayLayer::destroyPlayer", Priority::First - 500);
+    }
+
+    void updateGoalHud() {
+        auto* f = m_fields.self();
+        auto* mgr = RouletteManager::get();
+
+        bool isTargetLevel = mgr && mgr->hasActiveTarget() && this->m_level &&
+                             static_cast<int>(this->m_level->m_levelID.value()) == mgr->getTargetLevelID();
+        bool show = isTargetLevel && mgr->isInLevelHudEnabled() &&
+                    !this->m_isPracticeMode && !this->m_isTestMode &&
+                    this->m_startPosObject == nullptr;
+
+        if (!show) {
+            if (f->m_goalHudLabel) {
+                f->m_goalHudLabel->setVisible(false);
+            }
+            return;
+        }
+
+        if (!f->m_goalHudLabel) {
+            auto safe = utils::getSafeAreaRect();
+            f->m_goalHudLabel = CCLabelBMFont::create("", "bigFont.fnt");
+            f->m_goalHudLabel->setID("demon-roulette-goal-hud"_spr);
+            f->m_goalHudLabel->setAnchorPoint(ccp(0.0f, 1.0f));
+            f->m_goalHudLabel->setPosition(ccp(safe.origin.x + 8.0f, safe.origin.y + safe.size.height - 6.0f));
+            f->m_goalHudLabel->setScale(0.32f);
+            f->m_goalHudLabel->setOpacity(175);
+            this->addChild(f->m_goalHudLabel, 20);
+        }
+
+        std::string text = f->m_cheatedThisAttempt
+            ? "Roulette: Cheats Detected"
+            : fmt::format("Goal: {}% | Streak: {}", mgr->getGoalPercent(), mgr->getStreak());
+
+        if (text != f->m_lastHudText) {
+            f->m_lastHudText = text;
+            f->m_goalHudLabel->setString(text.c_str());
+        }
+        f->m_goalHudLabel->setColor(
+            f->m_cheatedThisAttempt ? ccc3(255, 110, 110) : ccc3(255, 255, 255)
+        );
+        f->m_goalHudLabel->setVisible(true);
     }
 
     bool checkAndLatchAttemptCheat() {
@@ -288,6 +333,7 @@ class $modify(RoulettePlayLayer, PlayLayer) {
         f->m_cheatedThisAttempt = (this->m_startPosObject != nullptr) || detectExternalCheats();
         f->m_cheatNotifiedThisAttempt = false;
         f->m_hadNormal100AtStart = (this->m_level && this->m_level->m_normalPercent.value() >= 100);
+        updateGoalHud();
     }
 
     void postUpdate(float dt) {
@@ -296,10 +342,12 @@ class $modify(RoulettePlayLayer, PlayLayer) {
             if (this->m_startPosObject != nullptr || detectExternalCheats()) {
                 m_fields->m_cheatedThisAttempt = true;
                 notifyCheatOnceIfTarget();
+                updateGoalHud();
                 return;
             }
         }
         syncAttemptProgress();
+        updateGoalHud();
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {

@@ -312,15 +312,50 @@ void RouletteManager::syncSettings() {
         : ProgressionMode::Completion;
 
     m_includeTwoPlayer = mod->getSettingValue<bool>("include-two-player");
-    m_allLevels = mod->getSettingValue<bool>("all-levels");
+    m_excludeCompleted = mod->getSettingValue<bool>("exclude-completed");
+    m_strictMode = mod->getSettingValue<bool>("strict-mode");
+    m_inLevelHud = mod->getSettingValue<bool>("in-level-hud");
     m_autoNavigate = mod->getSettingValue<bool>("auto-navigate");
 
-    int start = static_cast<int>(mod->getSettingValue<int64_t>("range-start"));
-    int end = static_cast<int>(mod->getSettingValue<int64_t>("range-end"));
-    m_rangeStart = std::max(1, start);
-    m_rangeEnd = std::max(m_rangeStart, end);
+    m_rankPreset = mod->getSettingValue<std::string>("rank-preset");
+    if (m_rankPreset == "Main List (#1-75)") {
+        m_allLevels = false;
+        m_rangeStart = 1;
+        m_rangeEnd = 75;
+    } else if (m_rankPreset == "Extended List (#76-150)") {
+        m_allLevels = false;
+        m_rangeStart = 76;
+        m_rangeEnd = 150;
+    } else if (m_rankPreset == "Top 150 (#1-150)") {
+        m_allLevels = false;
+        m_rangeStart = 1;
+        m_rangeEnd = 150;
+    } else if (m_rankPreset == "Legacy (#151+)") {
+        m_allLevels = false;
+        m_rangeStart = 151;
+        m_rangeEnd = 999999;
+    } else if (m_rankPreset == "Custom") {
+        m_allLevels = false;
+        int start = static_cast<int>(mod->getSettingValue<int64_t>("range-start"));
+        int end = static_cast<int>(mod->getSettingValue<int64_t>("range-end"));
+        m_rangeStart = std::max(1, start);
+        m_rangeEnd = std::max(m_rangeStart, end);
+    } else {
+        m_allLevels = true;
+        m_rangeStart = 1;
+        m_rangeEnd = 999999;
+    }
 
     notifyListeners();
+}
+
+std::string RouletteManager::getRangeSummary() const {
+    if (m_rankPreset == "Main List (#1-75)") return "Main";
+    if (m_rankPreset == "Extended List (#76-150)") return "Extended";
+    if (m_rankPreset == "Top 150 (#1-150)") return "Top 150";
+    if (m_rankPreset == "Legacy (#151+)") return "#151+";
+    if (m_allLevels) return "All";
+    return fmt::format("#{}-#{}", m_rangeStart, m_rangeEnd);
 }
 
 std::string RouletteManager::getSourceName() const {
@@ -383,7 +418,8 @@ void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onSett
     syncSettings();
     m_state = RouletteState::Fetching;
 
-    loadList(m_source, forceRefresh, [this, onSettled = std::move(onSettled)](bool) {
+    bool wasReroll = hasActiveTarget() && !m_rouletteFinished;
+    loadList(m_source, forceRefresh, [this, wasReroll, onSettled = std::move(onSettled)](bool) {
         m_state = RouletteState::Spinning;
         auto chosen = pickRandom();
         if (chosen.has_value()) {
@@ -391,7 +427,10 @@ void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onSett
                 m_rouletteFinished = false;
                 m_requiredPercent = 1;
                 m_streak = 0;
+                m_skipsUsed = 0;
                 m_history.clear();
+            } else if (wasReroll) {
+                m_skipsUsed++;
             }
             m_activeTarget = chosen;
             m_runActive = true;
@@ -407,12 +446,18 @@ void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onSett
 }
 
 std::vector<DemonEntry> RouletteManager::getFilteredEntries() const {
+    auto* glm = m_excludeCompleted ? GameLevelManager::sharedState() : nullptr;
     std::vector<DemonEntry> candidates;
     for (const auto& entry : m_entries) {
         if (entry.levelID <= 0) continue;
         if (!m_includeTwoPlayer && entry.twoPlayer) continue;
         if (!m_allLevels && entry.position > 0) {
             if (entry.position < m_rangeStart || entry.position > m_rangeEnd) {
+                continue;
+            }
+        }
+        if (glm) {
+            if (auto* saved = glm->getSavedLevel(entry.levelID); saved && saved->m_normalPercent.value() >= 100) {
                 continue;
             }
         }
@@ -642,6 +687,7 @@ void RouletteManager::restartRun() {
     m_stopped = false;
     m_rouletteFinished = false;
     m_streak = 0;
+    m_skipsUsed = 0;
     m_currentPercent = 0;
     m_requiredPercent = 1;
     m_history.clear();
@@ -658,6 +704,7 @@ bool RouletteManager::saveRun() {
 
     auto saved = matjson::makeObject({
         {"streak", m_streak},
+        {"skips_used", m_skipsUsed},
         {"current_percent", m_currentPercent},
         {"required_percent", m_requiredPercent},
         {"roulette_finished", m_rouletteFinished},
@@ -680,6 +727,7 @@ bool RouletteManager::loadSavedRun() {
     if (!saved.isObject()) return false;
 
     m_streak = static_cast<int>(saved["streak"].asInt().unwrapOr(0));
+    m_skipsUsed = std::max(0, static_cast<int>(saved["skips_used"].asInt().unwrapOr(0)));
     m_currentPercent = static_cast<int>(saved["current_percent"].asInt().unwrapOr(0));
     m_requiredPercent = std::clamp(
         static_cast<int>(saved["required_percent"].asInt().unwrapOr(1)),
@@ -731,6 +779,7 @@ void RouletteManager::saveActiveState() {
     auto* mod = Mod::get();
     mod->setSavedValue("streak", m_streak);
     mod->setSavedValue("best_streak", m_bestStreak);
+    mod->setSavedValue("skips_used", m_skipsUsed);
     mod->setSavedValue("current_percent", m_currentPercent);
     mod->setSavedValue("required_percent", m_requiredPercent);
     mod->setSavedValue("roulette_finished", m_rouletteFinished);
@@ -745,6 +794,7 @@ void RouletteManager::loadActiveState() {
     auto* mod = Mod::get();
     m_streak = mod->getSavedValue<int>("streak", 0);
     m_bestStreak = std::max(m_streak, mod->getSavedValue<int>("best_streak", 0));
+    m_skipsUsed = std::max(0, mod->getSavedValue<int>("skips_used", 0));
     m_currentPercent = mod->getSavedValue<int>("current_percent", 0);
     m_requiredPercent = std::clamp(mod->getSavedValue<int>("required_percent", 1), 1, 100);
     m_rouletteFinished = mod->getSavedValue<bool>("roulette_finished", false);
@@ -768,4 +818,60 @@ void RouletteManager::loadActiveState() {
             m_runActive = false;
         }
     }
+}
+
+std::string RouletteManager::buildSummaryMarkdown() const {
+    std::string out = fmt::format(
+        "**List:** {} ({})\n"
+        "**Mode:** {}\n"
+        "**Streak:** {} (Best: {})\n"
+        "**Goal:** {}% | **Skips Used:** {}\n",
+        getSourceName(),
+        getRangeSummary(),
+        getProgressionModeName(),
+        m_streak,
+        m_bestStreak,
+        getGoalPercent(),
+        m_skipsUsed
+    );
+
+    if (m_activeTarget) {
+        out += fmt::format(
+            "**Current Target:** #{} {} ({}%)\n",
+            m_activeTarget->position,
+            m_activeTarget->name,
+            m_currentPercent
+        );
+    }
+
+    out += "\n### Cleared Demons\n";
+    if (m_history.empty()) {
+        out += "- *No demons cleared yet.*\n";
+    } else {
+        for (size_t i = 0; i < m_history.size(); ++i) {
+            out += fmt::format("{}. {}\n", i + 1, m_history[i]);
+        }
+    }
+    return out;
+}
+
+std::string RouletteManager::buildSummaryPlainText() const {
+    std::string out = fmt::format(
+        "Demon Roulette ({} | {} | {})\n"
+        "Streak: {} (Best: {}) | Goal: {}% | Skips: {}\n",
+        getSourceName(),
+        getRangeSummary(),
+        getProgressionModeName(),
+        m_streak,
+        m_bestStreak,
+        getGoalPercent(),
+        m_skipsUsed
+    );
+    if (!m_history.empty()) {
+        out += "Cleared:\n";
+        for (size_t i = 0; i < m_history.size(); ++i) {
+            out += fmt::format("{}. {}\n", i + 1, m_history[i]);
+        }
+    }
+    return out;
 }

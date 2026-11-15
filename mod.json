@@ -7,7 +7,7 @@
 	},
 	"id": "centidevs.demon-roulette",
 	"name": "Demon Roulette",
-	"version": "v1.1.0",
+	"version": "v1.2.0",
 	"developer": "CentiDevs",
 	"description": "Spin the wheel on a random demon from AREDL or Pointercrate, track your progress and streak, and jump straight to the level.",
 	"settings": {
@@ -41,6 +41,24 @@
 			"description": "Allow 2-player levels to be rolled. Disable to exclude 2-player levels from the pool.",
 			"default": true
 		},
+		"exclude-completed": {
+			"type": "bool",
+			"name": "Unbeaten Levels Only",
+			"description": "Skip demons you already have 100% normal completion on locally.",
+			"default": false
+		},
+		"strict-mode": {
+			"type": "bool",
+			"name": "Strict Mode (No Rerolls)",
+			"description": "Disable rerolling once an active demon target has been rolled.",
+			"default": false
+		},
+		"in-level-hud": {
+			"type": "bool",
+			"name": "In-Level Goal HUD",
+			"description": "Show your current roulette target % and streak in the top-left corner while playing.",
+			"default": true
+		},
 		"auto-navigate": {
 			"type": "bool",
 			"name": "Auto-Open Rolled Level",
@@ -51,11 +69,19 @@
 			"type": "title",
 			"name": "Rank Range"
 		},
-		"all-levels": {
-			"type": "bool",
-			"name": "All Levels",
-			"description": "Include all ranked levels on the selected list. Disable to filter by rank range.",
-			"default": true
+		"rank-preset": {
+			"type": "string",
+			"name": "Rank Preset",
+			"description": "Quickly select a rank slice, or choose Custom to set Min and Max ranks manually.",
+			"default": "All Levels",
+			"one-of": [
+				"All Levels",
+				"Main List (#1-75)",
+				"Extended List (#76-150)",
+				"Top 150 (#1-150)",
+				"Legacy (#151+)",
+				"Custom"
+			]
 		},
 		"range-start": {
 			"type": "int",
@@ -64,7 +90,7 @@
 			"default": 1,
 			"min": 1,
 			"max": 5000,
-			"enable-if": "!all-levels",
+			"enable-if": "rank-preset == 'Custom'",
 			"control": {
 				"arrows": true,
 				"big-arrows": true,
@@ -81,7 +107,7 @@
 			"default": 150,
 			"min": 1,
 			"max": 5000,
-			"enable-if": "!all-levels",
+			"enable-if": "rank-preset == 'Custom'",
 			"control": {
 				"arrows": true,
 				"big-arrows": true,

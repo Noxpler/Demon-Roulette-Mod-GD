@@ -2,8 +2,10 @@
 #include "RollingLayer.hpp"
 
 #include <Geode/ui/GeodeUI.hpp>
+#include <Geode/ui/MDPopup.hpp>
 #include <Geode/ui/NineSlice.hpp>
 #include <Geode/ui/Notification.hpp>
+#include <Geode/utils/general.hpp>
 
 using namespace cocos2d;
 using namespace geode::prelude;
@@ -48,6 +50,16 @@ bool RoulettePopup::init() {
     m_modeFilterLabel->setAnchorPoint(ccp(0.0f, 0.5f));
     m_modeFilterLabel->setPosition(ccp(centerX - cardWidth / 2.0f + 10.0f, stripY));
     m_mainLayer->addChild(m_modeFilterLabel);
+
+    auto* historySpr = CCSprite::createWithSpriteFrameName("GJ_statsBtn_001.png");
+    if (!historySpr) historySpr = CCSprite::createWithSpriteFrameName("GJ_infoIcon_001.png");
+    if (!historySpr) historySpr = CCSprite::create("GJ_button_04.png");
+    historySpr->setScale(0.55f);
+    auto* historyBtn = CCMenuItemSpriteExtra::create(
+        historySpr, this, menu_selector(RoulettePopup::onOpenHistory)
+    );
+    historyBtn->setPosition(ccp(centerX + cardWidth / 2.0f - 68.0f, stripY));
+    m_buttonMenu->addChild(historyBtn);
 
     auto* refreshSpr = CCSprite::createWithSpriteFrameName("GJ_updateBtn_001.png");
     if (!refreshSpr) refreshSpr = CCSprite::createWithSpriteFrameName("GJ_replayBtn_001.png");
@@ -216,19 +228,17 @@ void RoulettePopup::refreshUI() {
         m_title->limitLabelWidth(360.0f, 0.72f, 0.35f);
     }
 
-    std::string rangeText = mgr->isAllLevels()
-        ? "All"
-        : fmt::format("#{}-#{}", mgr->getRangeStart(), mgr->getRangeEnd());
-    std::string twoPText = mgr->isIncludeTwoPlayer() ? "  |  2P: On" : "  |  2P: Off";
-    std::string goalText = fmt::format("  |  Goal: {}%", mgr->getGoalPercent());
+    std::string rangeText = mgr->getRangeSummary();
+    std::string twoPText = mgr->isIncludeTwoPlayer() ? "2P: On" : "2P: Off";
+    std::string goalText = fmt::format("Goal: {}%", mgr->getGoalPercent());
     std::string countText = mgr->getEntries().empty()
         ? ""
-        : fmt::format("  ({} lvls)", mgr->getFilteredEntries().size());
+        : fmt::format(" ({})", mgr->getFilteredEntries().size());
 
     m_modeFilterLabel->setString(
-        fmt::format("Range: {}{}{}{}", rangeText, twoPText, goalText, countText).c_str()
+        fmt::format("Range: {} | {} | {}{}", rangeText, twoPText, goalText, countText).c_str()
     );
-    m_modeFilterLabel->limitLabelWidth(342.0f, 0.32f, 0.14f);
+    m_modeFilterLabel->limitLabelWidth(316.0f, 0.31f, 0.14f);
     m_modeFilterLabel->setColor(isAredl ? ccc3(255, 165, 150) : ccc3(145, 220, 255));
 
     const auto& target = mgr->getActiveTarget();
@@ -236,6 +246,8 @@ void RoulettePopup::refreshUI() {
     int goalPct = mgr->getGoalPercent();
     int streak = mgr->getStreak();
     int best = mgr->getBestStreak();
+    int skips = mgr->getSkipsUsed();
+    std::string skipSuffix = skips > 0 ? fmt::format("   |   Skips: {}", skips) : "";
 
     if (mgr->hasActiveTarget() && target.has_value()) {
         std::string targetTitle = target->position > 0
@@ -246,27 +258,27 @@ void RoulettePopup::refreshUI() {
         m_targetLabel->limitLabelWidth(292.0f, 0.38f, 0.14f);
 
         m_progressLabel->setString(
-            fmt::format("Progress: {}% / {}%   |   Streak: {}   |   Best: {}", pct, goalPct, streak, best).c_str()
+            fmt::format("Progress: {}% / {}%   |   Streak: {}   |   Best: {}{}", pct, goalPct, streak, best, skipSuffix).c_str()
         );
-        m_progressLabel->limitLabelWidth(292.0f, 0.40f, 0.16f);
+        m_progressLabel->limitLabelWidth(292.0f, 0.40f, 0.14f);
     } else if (mgr->isRouletteFinished()) {
         m_targetLabel->setString("100% Demon Roulette Completed!");
         m_targetLabel->setColor(ccc3(255, 225, 95));
         m_targetLabel->limitLabelWidth(292.0f, 0.36f, 0.14f);
 
         m_progressLabel->setString(
-            fmt::format("Goal: 100% Done!   |   Streak: {}   |   Best: {}", streak, best).c_str()
+            fmt::format("Goal: 100% Done!   |   Streak: {}   |   Best: {}{}", streak, best, skipSuffix).c_str()
         );
-        m_progressLabel->limitLabelWidth(292.0f, 0.40f, 0.16f);
+        m_progressLabel->limitLabelWidth(292.0f, 0.40f, 0.14f);
     } else if (mgr->isStopped()) {
         m_targetLabel->setString("Run Stopped (Progress Saved)");
         m_targetLabel->setColor(ccc3(255, 200, 130));
         m_targetLabel->limitLabelWidth(292.0f, 0.36f, 0.14f);
 
         m_progressLabel->setString(
-            fmt::format("Next Goal: {}%   |   Streak: {}   |   Best: {}", goalPct, streak, best).c_str()
+            fmt::format("Next Goal: {}%   |   Streak: {}   |   Best: {}{}", goalPct, streak, best, skipSuffix).c_str()
         );
-        m_progressLabel->limitLabelWidth(292.0f, 0.40f, 0.16f);
+        m_progressLabel->limitLabelWidth(292.0f, 0.40f, 0.14f);
     } else {
         if (streak > 0) {
             std::string nextText = (mgr->getProgressionMode() == ProgressionMode::IncrementalPercent)
@@ -281,9 +293,9 @@ void RoulettePopup::refreshUI() {
         m_targetLabel->limitLabelWidth(292.0f, 0.35f, 0.14f);
 
         m_progressLabel->setString(
-            fmt::format("Next Goal: {}%   |   Streak: {}   |   Best: {}", goalPct, streak, best).c_str()
+            fmt::format("Next Goal: {}%   |   Streak: {}   |   Best: {}{}", goalPct, streak, best, skipSuffix).c_str()
         );
-        m_progressLabel->limitLabelWidth(292.0f, 0.40f, 0.16f);
+        m_progressLabel->limitLabelWidth(292.0f, 0.40f, 0.14f);
     }
 
     float barRatio = goalPct > 0
@@ -324,7 +336,8 @@ void RoulettePopup::updateActionButtons() {
         }
     };
 
-    setEnabledVisual(m_startBtn, !busy);
+    bool rerollLocked = hasTarget && mgr->isStrictMode();
+    setEnabledVisual(m_startBtn, !busy && !rerollLocked);
     setEnabledVisual(m_goBtn, !busy && hasTarget);
     setEnabledVisual(m_stopBtn, !busy && (hasTarget || mgr->getStreak() > 0));
     setEnabledVisual(m_saveBtn, !busy && (hasTarget || mgr->getStreak() > 0));
@@ -332,8 +345,28 @@ void RoulettePopup::updateActionButtons() {
     setEnabledVisual(m_restartBtn, !busy && (hasTarget || mgr->getStreak() > 0 || mgr->isStopped()));
 }
 
+void RoulettePopup::showRunSummaryPopup(char const* title) {
+    auto* mgr = RouletteManager::get();
+    MDPopup::create(
+        title,
+        mgr->buildSummaryMarkdown(),
+        "Close",
+        "Copy Stats",
+        [](bool copyBtn) {
+            if (!copyBtn) return;
+            clipboard::write(RouletteManager::get()->buildSummaryPlainText());
+            Notification::create("Run stats copied to clipboard!", NotificationIcon::Success)->show();
+        }
+    )->show();
+}
+
 void RoulettePopup::onOpenSettings(CCObject*) {
     geode::openSettingsPopup(Mod::get(), false);
+}
+
+void RoulettePopup::onOpenHistory(CCObject*) {
+    if (m_isRolling) return;
+    showRunSummaryPopup("Run History & Stats");
 }
 
 void RoulettePopup::onRefreshList(CCObject*) {
@@ -358,6 +391,7 @@ void RoulettePopup::onRefreshList(CCObject*) {
 void RoulettePopup::onStartOrSpin(CCObject*) {
     auto* mgr = RouletteManager::get();
     if (m_isRolling || mgr->isFetching()) return;
+    if (mgr->hasActiveTarget() && mgr->isStrictMode()) return;
 
     m_isRolling = true;
     updateActionButtons();
@@ -442,9 +476,14 @@ void RoulettePopup::onGoToLevel(CCObject*) {
 
 void RoulettePopup::onStop(CCObject*) {
     if (m_isRolling) return;
-    RouletteManager::get()->stopRun();
+    auto* mgr = RouletteManager::get();
+    bool hadProgress = mgr->getStreak() > 0 || mgr->hasActiveTarget();
+    mgr->stopRun();
     Notification::create("Run stopped & progress saved.", NotificationIcon::Info)->show();
     refreshUI();
+    if (hadProgress) {
+        showRunSummaryPopup("Run Summary");
+    }
 }
 
 void RoulettePopup::onSave(CCObject*) {

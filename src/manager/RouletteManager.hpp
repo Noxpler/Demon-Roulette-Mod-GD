@@ -43,7 +43,12 @@ public:
     ProgressionMode getProgressionMode() const { return m_progressionMode; }
     std::string getProgressionModeName() const;
     bool isIncludeTwoPlayer() const { return m_includeTwoPlayer; }
+    bool isExcludeCompleted() const { return m_excludeCompleted; }
+    bool isStrictMode() const { return m_strictMode; }
+    bool isInLevelHudEnabled() const { return m_inLevelHud; }
     bool isAllLevels() const { return m_allLevels; }
+    const std::string& getRankPreset() const { return m_rankPreset; }
+    std::string getRangeSummary() const;
     int getRangeStart() const { return m_rangeStart; }
     int getRangeEnd() const { return m_rangeEnd; }
     bool shouldAutoNavigate() const { return m_autoNavigate; }
@@ -76,10 +81,13 @@ public:
     bool isRouletteFinished() const { return m_rouletteFinished; }
     int getStreak() const { return m_streak; }
     int getBestStreak() const { return m_bestStreak; }
+    int getSkipsUsed() const { return m_skipsUsed; }
     int getCurrentPercent() const { return m_currentPercent; }
     int getRequiredPercent() const;
     int getGoalPercent() const;
     const std::vector<std::string>& getHistory() const { return m_history; }
+    std::string buildSummaryMarkdown() const;
+    std::string buildSummaryPlainText() const;
 
     const std::optional<DemonEntry>& getActiveTarget() const { return m_activeTarget; }
     int getTargetLevelID() const { return m_activeTarget ? m_activeTarget->levelID : 0; }
@@ -110,7 +118,11 @@ private:
 
     ProgressionMode m_progressionMode = ProgressionMode::Completion;
     bool m_includeTwoPlayer = true;
+    bool m_excludeCompleted = false;
+    bool m_strictMode = false;
+    bool m_inLevelHud = true;
     bool m_allLevels = true;
+    std::string m_rankPreset = "All Levels";
     int m_rangeStart = 1;
     int m_rangeEnd = 150;
     bool m_autoNavigate = true;
@@ -120,6 +132,7 @@ private:
     bool m_rouletteFinished = false;
     int m_streak = 0;
     int m_bestStreak = 0;
+    int m_skipsUsed = 0;
     int m_currentPercent = 0;
     int m_requiredPercent = 1;
     std::vector<std::string> m_history;
