@@ -48,8 +48,20 @@ bool RollingLayer::init(CCSize size) {
     return true;
 }
 
+namespace {
+int s_cachedTargetID = 0;
+DemonEntry s_cachedLeft;
+DemonEntry s_cachedRight;
+}
+
 void RollingLayer::showIdleState(const std::optional<DemonEntry>& activeTarget, const std::string& modeName) {
+    if (m_hasLandedReel && activeTarget.has_value() && m_landedTargetID == activeTarget->levelID) {
+        return;
+    }
+
     m_animating = false;
+    m_hasLandedReel = false;
+    m_landedTargetID = 0;
     m_onFinished = nullptr;
     m_container->stopAllActions();
     m_container->setScale(1.0f);
@@ -57,27 +69,33 @@ void RollingLayer::showIdleState(const std::optional<DemonEntry>& activeTarget, 
     m_items.clear();
 
     if (activeTarget.has_value()) {
-        std::vector<DemonEntry> preview(3);
-        DemonEntry decoyLeft;
-        decoyLeft.name = modeName;
-        decoyLeft.source = activeTarget->source;
-        decoyLeft.position = std::max(1, activeTarget->position - 1);
+        DemonEntry leftEntry;
+        DemonEntry rightEntry;
+        if (s_cachedTargetID == activeTarget->levelID) {
+            leftEntry = s_cachedLeft;
+            rightEntry = s_cachedRight;
+        } else {
+            const auto& entries = RouletteManager::get()->getEntries();
+            if (!entries.empty()) {
+                size_t n = entries.size();
+                size_t seed = static_cast<size_t>(std::max(1, activeTarget->levelID));
+                leftEntry = entries[seed % n];
+                rightEntry = entries[(seed * 7 + 3) % n];
+            } else {
+                leftEntry.name = modeName;
+                leftEntry.source = activeTarget->source;
+                rightEntry.name = modeName;
+                rightEntry.source = activeTarget->source;
+            }
+        }
 
-        DemonEntry decoyRight;
-        decoyRight.name = modeName;
-        decoyRight.source = activeTarget->source;
-        decoyRight.position = activeTarget->position + 1;
-
-        preview[0] = decoyLeft;
-        preview[1] = *activeTarget;
-        preview[2] = decoyRight;
-
+        DemonEntry preview[3] = { leftEntry, *activeTarget, rightEntry };
         for (size_t i = 0; i < 3; ++i) {
-            bool isPlaceholder = (i != 1);
-            auto* card = createCardNode(preview[i], isPlaceholder);
+            bool isSide = (i != 1);
+            auto* card = createCardNode(preview[i], isSide);
             float x = (static_cast<float>(i) - 1.0f) * STRIDE;
             card->setPosition(ccp(x, 0.f));
-            if (isPlaceholder) {
+            if (isSide) {
                 card->setScale(0.92f);
             }
             m_container->addChild(card);
@@ -146,9 +164,15 @@ void RollingLayer::spinToTarget(const std::vector<DemonEntry>& pool,
         }
     }
 
+    s_cachedTargetID = chosen.levelID;
+    s_cachedLeft = reel[TARGET_CARD - 1];
+    s_cachedRight = reel[TARGET_CARD + 1];
+
     setReelItems(reel, START_CARD);
 
     m_animating = true;
+    m_hasLandedReel = false;
+    m_landedTargetID = chosen.levelID;
     m_duration = std::max(0.5f, duration);
     m_elapsed = 0.0f;
     m_startX = m_container->getPositionX();
@@ -179,17 +203,9 @@ CCNode* RollingLayer::createCardNode(const DemonEntry& entry, bool placeholder) 
     inner->setPosition(ccp(0.f, 0.f));
     card->addChild(inner);
 
-    auto* strip = CCLayerColor::create(
-        ccc4(accent.r, accent.g, accent.b, placeholder ? 110 : 220),
-        CARD_WIDTH - 10.f,
-        2.5f
-    );
-    strip->setPosition(ccp(-(CARD_WIDTH - 10.f) / 2.f, -CARD_HEIGHT / 2.f + 4.f));
-    card->addChild(strip);
-
     auto* name = CCLabelBMFont::create(entry.name.c_str(), "bigFont.fnt");
     name->limitLabelWidth(CARD_WIDTH - 14.f, 0.38f, 0.14f);
-    name->setPosition(ccp(0.f, 11.f));
+    name->setPosition(ccp(0.f, 9.f));
     if (placeholder) name->setOpacity(150);
     card->addChild(name);
 
@@ -198,7 +214,7 @@ CCNode* RollingLayer::createCardNode(const DemonEntry& entry, bool placeholder) 
         : entry.source;
     auto* pos = CCLabelBMFont::create(subText.c_str(), "goldFont.fnt");
     pos->limitLabelWidth(CARD_WIDTH - 16.f, 0.42f, 0.18f);
-    pos->setPosition(ccp(0.f, -11.f));
+    pos->setPosition(ccp(0.f, -10.f));
     if (placeholder) pos->setOpacity(150);
     card->addChild(pos);
 
@@ -223,6 +239,7 @@ void RollingLayer::update(float dt) {
 
     if (t >= 1.0f) {
         m_animating = false;
+        m_hasLandedReel = true;
         m_container->setPositionX(m_targetX);
         auto* finish = CCSequence::create(
             CCScaleTo::create(0.06f, 1.04f),

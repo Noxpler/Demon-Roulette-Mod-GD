@@ -30,6 +30,8 @@ private:
     std::vector<DemonEntry> m_items;
 
     bool m_animating = false;
+    bool m_hasLandedReel = false;
+    int m_landedTargetID = 0;
     float m_elapsed = 0.0f;
     float m_duration = 2.6f;
     float m_startX = 0.0f;
