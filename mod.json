@@ -1,0 +1,94 @@
+{
+	"geode": "5.9.0",
+	"gd": {
+		"win": "2.2081",
+		"ios": "2.2081"
+	},
+	"id": "centidevs.demon-roulette",
+	"name": "Demon Roulette",
+	"version": "v1.1.0",
+	"developer": "CentiDevs",
+	"description": "Spin the wheel on a random demon from AREDL or Pointercrate, track your progress and streak, and jump straight to the level.",
+	"settings": {
+		"general-header": {
+			"type": "title",
+			"name": "Mode & Filters"
+		},
+		"source": {
+			"type": "string",
+			"name": "Demon List Mode",
+			"description": "Select which demon list leaderboard to roll levels from.",
+			"default": "AREDL",
+			"one-of": [
+				"AREDL",
+				"Pointercrate"
+			]
+		},
+		"progression-mode": {
+			"type": "string",
+			"name": "Progression Mode",
+			"description": "Completion requires 100% on each demon. % At A Time requires 1% on level 1, 2% on level 2, and so on up to 100%.",
+			"default": "Completion",
+			"one-of": [
+				"Completion",
+				"% At A Time"
+			]
+		},
+		"include-two-player": {
+			"type": "bool",
+			"name": "Include 2-Player Levels",
+			"description": "Allow 2-player levels to be rolled. Disable to exclude 2-player levels from the pool.",
+			"default": true
+		},
+		"auto-navigate": {
+			"type": "bool",
+			"name": "Auto-Open Rolled Level",
+			"description": "Automatically navigate to the level page after the roulette lands.",
+			"default": true
+		},
+		"range-header": {
+			"type": "title",
+			"name": "Rank Range"
+		},
+		"all-levels": {
+			"type": "bool",
+			"name": "All Levels",
+			"description": "Include all ranked levels on the selected list. Disable to filter by rank range.",
+			"default": true
+		},
+		"range-start": {
+			"type": "int",
+			"name": "Min Rank (Hardest)",
+			"description": "Highest list rank to include (e.g. 1 = #1 demon).",
+			"default": 1,
+			"min": 1,
+			"max": 5000,
+			"enable-if": "!all-levels",
+			"control": {
+				"arrows": true,
+				"big-arrows": true,
+				"arrow-step": 1,
+				"big-arrow-step": 25,
+				"slider": false,
+				"input": true
+			}
+		},
+		"range-end": {
+			"type": "int",
+			"name": "Max Rank (Easiest)",
+			"description": "Lowest list rank to include (e.g. 150 = #150 demon).",
+			"default": 150,
+			"min": 1,
+			"max": 5000,
+			"enable-if": "!all-levels",
+			"control": {
+				"arrows": true,
+				"big-arrows": true,
+				"arrow-step": 1,
+				"big-arrow-step": 25,
+				"slider": false,
+				"input": true
+			}
+		}
+	}
+}
