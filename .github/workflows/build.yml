@@ -15,6 +15,12 @@ jobs:
           - name: Windows
             os: windows-latest
             target: Win64
+          - name: Android32
+            os: ubuntu-latest
+            target: Android32
+          - name: Android64
+            os: ubuntu-latest
+            target: Android64
           - name: iOS
             os: macos-latest
             target: iOS
@@ -29,6 +35,8 @@ jobs:
         uses: geode-sdk/build-geode-mod@main
         with:
           combine: true
+          bindings: geode-sdk/bindings
+          bindings-ref: d641858f3e1cd2c6d86013c799f224ebdb8ec1cd
           configure-args: -DSKIP_BUILDING_CODEGEN=OFF
           target: ${{ matrix.config.target }}
 

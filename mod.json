@@ -2,6 +2,7 @@
 	"geode": "5.9.0",
 	"gd": {
 		"win": "2.2081",
+		"android": "2.2081",
 		"ios": "2.2081"
 	},
 	"id": "centidevs.demon-roulette",
