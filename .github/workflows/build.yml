@@ -29,6 +29,8 @@ jobs:
         uses: geode-sdk/build-geode-mod@main
         with:
           combine: true
+          bindings: geode-sdk/bindings
+          bindings-ref: d641858f3e1cd2c6d86013c799f224ebdb8ec1cd
           configure-args: -DSKIP_BUILDING_CODEGEN=OFF
           target: ${{ matrix.config.target }}
 
