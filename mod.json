@@ -72,16 +72,23 @@
 		"rank-preset": {
 			"type": "string",
 			"name": "Rank Preset",
-			"description": "Quickly select a rank slice, or choose Custom to set Min and Max ranks manually.",
+			"description": "Quickly select a rank slice from the demon list.",
 			"default": "All Levels",
+			"enable-if": "!use-custom-range",
+			"enable-if-description": "Disable Use Custom Rank Range to choose a preset.",
 			"one-of": [
 				"All Levels",
 				"Main List (#1-75)",
 				"Extended List (#76-150)",
 				"Top 150 (#1-150)",
-				"Legacy (#151+)",
-				"Custom"
+				"Legacy (#151+)"
 			]
+		},
+		"use-custom-range": {
+			"type": "bool",
+			"name": "Use Custom Rank Range",
+			"description": "Override Rank Preset and use Min Rank and Max Rank below.",
+			"default": false
 		},
 		"range-start": {
 			"type": "int",
@@ -90,7 +97,8 @@
 			"default": 1,
 			"min": 1,
 			"max": 5000,
-			"enable-if": "rank-preset == 'Custom'",
+			"enable-if": "use-custom-range",
+			"enable-if-description": "Enable Use Custom Rank Range to edit Min Rank.",
 			"control": {
 				"arrows": true,
 				"big-arrows": true,
@@ -107,7 +115,8 @@
 			"default": 150,
 			"min": 1,
 			"max": 5000,
-			"enable-if": "rank-preset == 'Custom'",
+			"enable-if": "use-custom-range",
+			"enable-if-description": "Enable Use Custom Rank Range to edit Max Rank.",
 			"control": {
 				"arrows": true,
 				"big-arrows": true,

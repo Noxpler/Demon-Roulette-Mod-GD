@@ -317,8 +317,16 @@ void RouletteManager::syncSettings() {
     m_inLevelHud = mod->getSettingValue<bool>("in-level-hud");
     m_autoNavigate = mod->getSettingValue<bool>("auto-navigate");
 
+    bool useCustomRange = mod->getSettingValue<bool>("use-custom-range");
     m_rankPreset = mod->getSettingValue<std::string>("rank-preset");
-    if (m_rankPreset == "Main List (#1-75)") {
+    if (useCustomRange) {
+        m_rankPreset = "Custom";
+        m_allLevels = false;
+        int start = static_cast<int>(mod->getSettingValue<int64_t>("range-start"));
+        int end = static_cast<int>(mod->getSettingValue<int64_t>("range-end"));
+        m_rangeStart = std::max(1, start);
+        m_rangeEnd = std::max(m_rangeStart, end);
+    } else if (m_rankPreset == "Main List (#1-75)") {
         m_allLevels = false;
         m_rangeStart = 1;
         m_rangeEnd = 75;
@@ -334,12 +342,6 @@ void RouletteManager::syncSettings() {
         m_allLevels = false;
         m_rangeStart = 151;
         m_rangeEnd = 999999;
-    } else if (m_rankPreset == "Custom") {
-        m_allLevels = false;
-        int start = static_cast<int>(mod->getSettingValue<int64_t>("range-start"));
-        int end = static_cast<int>(mod->getSettingValue<int64_t>("range-end"));
-        m_rangeStart = std::max(1, start);
-        m_rangeEnd = std::max(m_rangeStart, end);
     } else {
         m_allLevels = true;
         m_rangeStart = 1;

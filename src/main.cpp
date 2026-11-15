@@ -13,6 +13,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -113,10 +114,10 @@ Fn resolveExport(char const* moduleName, char const* symbolName) {
 }
 #endif
 
-bool isMegaHackCheating() {
+std::optional<std::string> detectMegaHackCheat() {
 #ifdef GEODE_IS_WINDOWS
     if (!Loader::get()->isModLoaded("absolllute.megahack")) {
-        return false;
+        return std::nullopt;
     }
 
     using BoolFn = bool(*)();
@@ -133,15 +134,15 @@ bool isMegaHackCheating() {
         );
     }
 
-    if (fnAreCheats && fnAreCheats()) return true;
-    if (fnHasCheated && fnHasCheated()) return true;
+    if (fnAreCheats && fnAreCheats()) return std::string("MegaHack active cheats");
+    if (fnHasCheated && fnHasCheated()) return std::string("MegaHack cheated in attempt");
 #endif
-    return false;
+    return std::nullopt;
 }
 
-bool isEclipseCheating() {
+std::optional<std::string> detectEclipseCheat() {
     if (!Loader::get()->isModLoaded("eclipse.eclipse-menu")) {
-        return false;
+        return std::nullopt;
     }
 
     static eclipse::__internal__::VTable vtable{};
@@ -151,40 +152,32 @@ bool isEclipseCheating() {
     }
     if (fetched) {
         if (vtable.CheckCheatsEnabled && vtable.CheckCheatsEnabled()) {
-            return true;
+            if (vtable.GetHackingModules) {
+                auto mods = vtable.GetHackingModules();
+                if (!mods.empty()) {
+                    return fmt::format("Eclipse module: {}", mods.front().name);
+                }
+            }
+            return std::string("Eclipse active cheats");
         }
         if (vtable.CheckCheatedInAttempt && vtable.CheckCheatedInAttempt()) {
-            return true;
+            return std::string("Eclipse cheated in attempt");
         }
         if (vtable.Config_getBool) {
             bool defaultFalse = false;
             if (vtable.Config_getBool("player.noclip", defaultFalse)) {
-                return true;
+                return std::string("Eclipse noclip");
             }
             if (vtable.Config_getBool("global.speedhack.toggle", defaultFalse) && vtable.Config_getDouble) {
                 double defaultSpeed = 1.0;
                 if (std::abs(vtable.Config_getDouble("global.speedhack", defaultSpeed) - 1.0) > 0.01) {
-                    return true;
+                    return std::string("Eclipse speedhack");
                 }
             }
         }
     }
 
-#ifdef GEODE_IS_WINDOWS
-    using AutoSafeFn = bool(*)();
-    static AutoSafeFn fnAutoSafe = nullptr;
-    if (!fnAutoSafe) {
-        if (HMODULE mod = GetModuleHandleA("eclipse.eclipse-menu.dll")) {
-            fnAutoSafe = reinterpret_cast<AutoSafeFn>(
-                GetProcAddress(mod, "?shouldEnable@AutoSafeMode@Global@hacks@eclipse@@SA_NXZ")
-            );
-        }
-    }
-    if (fnAutoSafe && fnAutoSafe()) {
-        return true;
-    }
-#endif
-    return false;
+    return std::nullopt;
 }
 
 bool isSpeedhackActive() {
@@ -198,8 +191,11 @@ bool isSpeedhackActive() {
     return false;
 }
 
-bool detectExternalCheats() {
-    return isMegaHackCheating() || isEclipseCheating() || isSpeedhackActive();
+std::optional<std::string> detectExternalCheats() {
+    if (auto r = detectMegaHackCheat()) return r;
+    if (auto r = detectEclipseCheat()) return r;
+    if (isSpeedhackActive()) return std::string("Scheduler speedhack");
+    return std::nullopt;
 }
 
 CCMenuItemSpriteExtra* createRouletteButton(CCObject* target, SEL_MenuHandler selector, CircleBaseSize size) {
@@ -229,7 +225,8 @@ class $modify(RoulettePlayLayer, PlayLayer) {
     struct Fields {
         bool m_cheatedThisAttempt = false;
         bool m_cheatNotifiedThisAttempt = false;
-        bool m_hadNormal100AtStart = false;
+        uint64_t m_attemptGeneration = 0;
+        std::string m_cheatReason;
         CCLabelBMFont* m_goalHudLabel = nullptr;
         std::string m_lastHudText;
     };
@@ -283,8 +280,12 @@ class $modify(RoulettePlayLayer, PlayLayer) {
     bool checkAndLatchAttemptCheat() {
         auto* f = m_fields.self();
         if (!f->m_cheatedThisAttempt) {
-            if (this->m_startPosObject != nullptr || detectExternalCheats()) {
+            if (this->m_startPosObject != nullptr) {
                 f->m_cheatedThisAttempt = true;
+                f->m_cheatReason = "StartPos active";
+            } else if (auto reason = detectExternalCheats()) {
+                f->m_cheatedThisAttempt = true;
+                f->m_cheatReason = *reason;
             }
         }
         return f->m_cheatedThisAttempt;
@@ -298,6 +299,9 @@ class $modify(RoulettePlayLayer, PlayLayer) {
         if (static_cast<int>(this->m_level->m_levelID.value()) != mgr->getTargetLevelID()) return;
 
         f->m_cheatNotifiedThisAttempt = true;
+        if (!f->m_cheatReason.empty()) {
+            log::warn("Demon Roulette cheat check triggered: {}", f->m_cheatReason);
+        }
         Notification::create("Cheats/Speedhack detected! Run ignored.", NotificationIcon::Warning)->show();
     }
 
@@ -330,17 +334,20 @@ class $modify(RoulettePlayLayer, PlayLayer) {
     void resetLevel() {
         PlayLayer::resetLevel();
         auto* f = m_fields.self();
-        f->m_cheatedThisAttempt = (this->m_startPosObject != nullptr) || detectExternalCheats();
+        f->m_attemptGeneration++;
+        f->m_cheatedThisAttempt = (this->m_startPosObject != nullptr);
         f->m_cheatNotifiedThisAttempt = false;
-        f->m_hadNormal100AtStart = (this->m_level && this->m_level->m_normalPercent.value() >= 100);
+        f->m_cheatReason = f->m_cheatedThisAttempt ? "StartPos active" : "";
         updateGoalHud();
     }
 
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
-        if (!this->m_isPracticeMode && !this->m_isTestMode && !m_fields->m_cheatedThisAttempt) {
-            if (this->m_startPosObject != nullptr || detectExternalCheats()) {
-                m_fields->m_cheatedThisAttempt = true;
+        bool aliveNormal = !this->m_isPracticeMode && !this->m_isTestMode &&
+                           !this->m_hasCompletedLevel &&
+                           this->m_player1 && !this->m_player1->m_isDead;
+        if (aliveNormal && !m_fields->m_cheatedThisAttempt) {
+            if (checkAndLatchAttemptCheat()) {
                 notifyCheatOnceIfTarget();
                 updateGoalHud();
                 return;
@@ -351,21 +358,34 @@ class $modify(RoulettePlayLayer, PlayLayer) {
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
+        uint64_t genBefore = m_fields->m_attemptGeneration;
+        bool someoneAlreadyDead =
+            (this->m_player1 && this->m_player1->m_isDead) ||
+            (this->m_player2 && this->m_player2->m_isDead);
         bool wasDead = (player && player->m_isDead);
         PlayLayer::destroyPlayer(player, object);
 
-        if (player && !wasDead && !this->m_hasCompletedLevel && !player->m_isDead) {
-            if (object != this->m_anticheatSpike) {
-                m_fields->m_cheatedThisAttempt = true;
-                notifyCheatOnceIfTarget();
-                return;
-            }
+        if (m_fields->m_attemptGeneration != genBefore) {
+            return;
+        }
+
+        if (!this->m_isPracticeMode && !this->m_isTestMode && !this->m_hasCompletedLevel &&
+            !someoneAlreadyDead && player && !wasDead && !player->m_isDead &&
+            (player == this->m_player1 || player == this->m_player2) &&
+            object != nullptr && object != this->m_anticheatSpike) {
+            m_fields->m_cheatedThisAttempt = true;
+            m_fields->m_cheatReason = "Ignored hazard (noclip)";
+            notifyCheatOnceIfTarget();
+            return;
         }
         syncAttemptProgress();
     }
 
     void onQuit() {
-        syncAttemptProgress();
+        if (!this->m_isPracticeMode && !this->m_isTestMode &&
+            this->m_player1 && !this->m_player1->m_isDead) {
+            syncAttemptProgress();
+        }
         PlayLayer::onQuit();
     }
 
@@ -398,10 +418,6 @@ class $modify(RoulettePlayLayer, PlayLayer) {
 
         if (this->getCurrentPercent() < 100.0f) {
             return;
-        }
-
-        if (!m_fields->m_hadNormal100AtStart && this->m_level->m_normalPercent.value() < 100) {
-            m_fields->m_cheatedThisAttempt = true;
         }
 
         if (checkAndLatchAttemptCheat()) {

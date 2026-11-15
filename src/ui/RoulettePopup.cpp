@@ -231,12 +231,9 @@ void RoulettePopup::refreshUI() {
     std::string rangeText = mgr->getRangeSummary();
     std::string twoPText = mgr->isIncludeTwoPlayer() ? "2P: On" : "2P: Off";
     std::string goalText = fmt::format("Goal: {}%", mgr->getGoalPercent());
-    std::string countText = mgr->getEntries().empty()
-        ? ""
-        : fmt::format(" ({})", mgr->getFilteredEntries().size());
 
     m_modeFilterLabel->setString(
-        fmt::format("Range: {} | {} | {}{}", rangeText, twoPText, goalText, countText).c_str()
+        fmt::format("Range: {} | {} | {}", rangeText, twoPText, goalText).c_str()
     );
     m_modeFilterLabel->limitLabelWidth(316.0f, 0.31f, 0.14f);
     m_modeFilterLabel->setColor(isAredl ? ccc3(255, 165, 150) : ccc3(145, 220, 255));
