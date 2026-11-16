@@ -4,6 +4,7 @@
 - Added Strict Mode (locks rerolls once a demon is rolled) and a Skips Used counter.
 - Added Rank Range Presets (`All Levels`, `Main List`, `Extended List`, `Top 150`, `Legacy`) and a `Use Custom Rank Range` toggle that locks Min/Max inputs when inactive.
 - Added Unbeaten Levels Only filter to skip demons you already have 100% normal completion on.
+- Added macOS support alongside Windows, Android, and iOS.
 - Fixed false cheat detections on instant respawn, dual deaths, Safe Mode completions, and level resets, and fixed Custom Rank settings parsing in `mod.json`.
 
 # v1.1.0
