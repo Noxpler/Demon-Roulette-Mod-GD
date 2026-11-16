@@ -241,6 +241,7 @@ void RollingLayer::update(float dt) {
         m_animating = false;
         m_hasLandedReel = true;
         m_container->setPositionX(m_targetX);
+        playLandSFX();
         auto* finish = CCSequence::create(
             CCScaleTo::create(0.06f, 1.04f),
             CCScaleTo::create(0.06f, 1.0f),
@@ -256,5 +257,11 @@ void RollingLayer::update(float dt) {
 }
 
 void RollingLayer::playTickSFX() {
-    FMODAudioEngine::sharedEngine()->playEffect("goldTick.ogg");
+    if (!RouletteManager::get()->isWheelSfxEnabled()) return;
+    FMODAudioEngine::sharedEngine()->playEffect("counter003.ogg", 1.15f, 0.0f, 0.55f);
+}
+
+void RollingLayer::playLandSFX() {
+    if (!RouletteManager::get()->isWheelSfxEnabled()) return;
+    FMODAudioEngine::sharedEngine()->playEffect("crystal01.ogg", 1.0f, 0.0f, 0.75f);
 }

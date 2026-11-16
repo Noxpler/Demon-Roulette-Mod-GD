@@ -19,7 +19,7 @@
 	],
 	"links": {
 		"source": "https://github.com/Noxpler/Demon-Roulette-Mod-GD",
-		"community": "https://discord.gg/c6ZkuNwexM"
+		"community": "https://discord.gg/h76pRsuFch"
 	},
 	"dependencies": {
 		"geode.node-ids": {
@@ -52,6 +52,12 @@
 				"% At A Time"
 			]
 		},
+		"run-seed": {
+			"type": "string",
+			"name": "Run Seed",
+			"description": "Optional seed for deterministic rolls (share with others to get the same demon order). Leave blank for random.",
+			"default": ""
+		},
 		"include-two-player": {
 			"type": "bool",
 			"name": "Include 2-Player Levels",
@@ -70,11 +76,48 @@
 			"description": "Disable rerolling once an active demon target has been rolled.",
 			"default": false
 		},
+		"wheel-sfx": {
+			"type": "bool",
+			"name": "Wheel Sound Effects",
+			"description": "Play tick and landing sound effects when spinning the roulette wheel.",
+			"default": true
+		},
 		"in-level-hud": {
 			"type": "bool",
 			"name": "In-Level Goal HUD",
-			"description": "Show your current roulette target % and streak in the top-left corner while playing.",
+			"description": "Show your current roulette target % and streak while playing.",
 			"default": true
+		},
+		"hud-corner": {
+			"type": "string",
+			"name": "HUD Corner",
+			"description": "Screen corner for the in-level Goal HUD.",
+			"default": "Top-Left",
+			"enable-if": "in-level-hud",
+			"enable-if-description": "Enable In-Level Goal HUD to choose its corner.",
+			"one-of": [
+				"Top-Left",
+				"Top-Right",
+				"Bottom-Left",
+				"Bottom-Right"
+			]
+		},
+		"hud-scale": {
+			"type": "float",
+			"name": "HUD Scale",
+			"description": "Text size scale for the in-level Goal HUD.",
+			"default": 0.32,
+			"min": 0.2,
+			"max": 0.8,
+			"enable-if": "in-level-hud",
+			"enable-if-description": "Enable In-Level Goal HUD to adjust its scale.",
+			"control": {
+				"arrows": true,
+				"arrow-step": 0.04,
+				"slider": true,
+				"slider-step": 0.02,
+				"input": true
+			}
 		},
 		"auto-navigate": {
 			"type": "bool",

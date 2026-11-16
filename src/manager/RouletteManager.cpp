@@ -15,6 +15,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <climits>
+#include <ctime>
 #include <random>
 #include <unordered_set>
 
@@ -22,6 +24,86 @@ using namespace cocos2d;
 using namespace geode::prelude;
 
 namespace {
+
+std::string trimSeed(std::string_view s) {
+    size_t start = s.find_first_not_of(" \t\r\n");
+    if (start == std::string_view::npos) return {};
+    size_t end = s.find_last_not_of(" \t\r\n");
+    return std::string(s.substr(start, end - start + 1));
+}
+
+uint64_t hashSeedFnv1a(std::string_view text) {
+    uint64_t hash = 14695981039346656037ULL;
+    for (unsigned char c : text) {
+        hash ^= c;
+        hash *= 1099511628211ULL;
+    }
+    return hash == 0 ? 1ULL : hash;
+}
+
+uint64_t splitmix64(uint64_t x) {
+    x += 0x9e3779b97f4a7c15ULL;
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+    return x ^ (x >> 31);
+}
+
+std::string formatLocalTimestamp() {
+    auto now = std::chrono::system_clock::now();
+    std::time_t t = std::chrono::system_clock::to_time_t(now);
+    std::tm tmBuf{};
+#ifdef _WIN32
+    localtime_s(&tmBuf, &t);
+#else
+    localtime_r(&t, &tmBuf);
+#endif
+    char buf[32]{};
+    if (std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tmBuf) > 0) {
+        return std::string(buf);
+    }
+    return "Unknown";
+}
+
+matjson::Value archivedRunToJson(const ArchivedRun& r) {
+    std::vector<matjson::Value> clearedJson;
+    for (const auto& c : r.cleared) {
+        clearedJson.emplace_back(c);
+    }
+    return matjson::makeObject({
+        {"timestamp", r.timestamp},
+        {"outcome", r.outcome},
+        {"source", r.source},
+        {"mode", r.mode},
+        {"range", r.range},
+        {"seed", r.seed},
+        {"streak", r.streak},
+        {"skips_used", r.skipsUsed},
+        {"goal_percent", r.goalPercent},
+        {"cleared", matjson::Value(std::move(clearedJson))}
+    });
+}
+
+std::optional<ArchivedRun> archivedRunFromJson(const matjson::Value& v) {
+    if (!v.isObject()) return std::nullopt;
+    ArchivedRun r;
+    r.timestamp = v["timestamp"].asString().unwrapOr("Unknown");
+    r.outcome = v["outcome"].asString().unwrapOr("Stopped");
+    r.source = v["source"].asString().unwrapOr("AREDL");
+    r.mode = v["mode"].asString().unwrapOr("Completion");
+    r.range = v["range"].asString().unwrapOr("All");
+    r.seed = v["seed"].asString().unwrapOr("");
+    r.streak = std::max(0, static_cast<int>(v["streak"].asInt().unwrapOr(0)));
+    r.skipsUsed = std::max(0, static_cast<int>(v["skips_used"].asInt().unwrapOr(0)));
+    r.goalPercent = std::clamp(static_cast<int>(v["goal_percent"].asInt().unwrapOr(100)), 1, 100);
+    if (auto arr = v["cleared"].asArray()) {
+        for (const auto& item : arr.unwrap()) {
+            if (auto s = item.asString()) {
+                r.cleared.push_back(s.unwrap());
+            }
+        }
+    }
+    return r;
+}
 
 matjson::Value entryToJson(const DemonEntry& e) {
     return matjson::makeObject({
@@ -285,6 +367,7 @@ RouletteManager* RouletteManager::get() {
 RouletteManager::RouletteManager() {
     syncSettings();
     loadActiveState();
+    loadArchive();
 
     listenForAllSettingChanges([this](std::string_view, std::shared_ptr<SettingV3>) {
         this->syncSettings();
@@ -311,10 +394,29 @@ void RouletteManager::syncSettings() {
         ? ProgressionMode::IncrementalPercent
         : ProgressionMode::Completion;
 
+    std::string newConfiguredSeed = trimSeed(mod->getSettingValue<std::string>("run-seed"));
+    if (newConfiguredSeed != m_configuredSeed) {
+        m_configuredSeed = newConfiguredSeed;
+        if (!m_configuredSeed.empty()) {
+            m_runSeedText = m_configuredSeed;
+            m_runSeedHash = hashSeedFnv1a(m_runSeedText);
+            if (!m_runActive && m_streak == 0) {
+                m_rollIndex = 0;
+            }
+        } else if (!m_runActive && m_streak == 0) {
+            m_runSeedText.clear();
+            m_runSeedHash = 0;
+            m_rollIndex = 0;
+        }
+    }
+
     m_includeTwoPlayer = mod->getSettingValue<bool>("include-two-player");
     m_excludeCompleted = mod->getSettingValue<bool>("exclude-completed");
     m_strictMode = mod->getSettingValue<bool>("strict-mode");
+    m_wheelSfx = mod->getSettingValue<bool>("wheel-sfx");
     m_inLevelHud = mod->getSettingValue<bool>("in-level-hud");
+    m_hudCorner = mod->getSettingValue<std::string>("hud-corner");
+    m_hudScale = std::clamp(static_cast<float>(mod->getSettingValue<double>("hud-scale")), 0.2f, 0.8f);
     m_autoNavigate = mod->getSettingValue<bool>("auto-navigate");
 
     bool useCustomRange = mod->getSettingValue<bool>("use-custom-range");
@@ -415,6 +517,21 @@ void RouletteManager::refreshList(std::function<void(bool ok)> onDone) {
     });
 }
 
+void RouletteManager::ensureRunSeed() {
+    if (!m_configuredSeed.empty()) {
+        m_runSeedText = m_configuredSeed;
+        m_runSeedHash = hashSeedFnv1a(m_runSeedText);
+        return;
+    }
+    if (m_runSeedText.empty() || m_runSeedHash == 0) {
+        std::random_device rd;
+        uint32_t raw = static_cast<uint32_t>(rd());
+        if (raw == 0) raw = 0x5A17C0DEu;
+        m_runSeedText = fmt::format("{:08X}", raw);
+        m_runSeedHash = hashSeedFnv1a(m_runSeedText);
+    }
+}
+
 void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onSettled, bool forceRefresh) {
     if (m_state != RouletteState::Idle && m_state != RouletteState::Settled) return;
     syncSettings();
@@ -423,17 +540,25 @@ void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onSett
     bool wasReroll = hasActiveTarget() && !m_rouletteFinished;
     loadList(m_source, forceRefresh, [this, wasReroll, onSettled = std::move(onSettled)](bool) {
         m_state = RouletteState::Spinning;
+        if (m_rouletteFinished) {
+            m_rouletteFinished = false;
+            m_currentRunArchived = false;
+            m_requiredPercent = 1;
+            m_streak = 0;
+            m_skipsUsed = 0;
+            m_rollIndex = 0;
+            m_runSeedText.clear();
+            m_runSeedHash = 0;
+            m_history.clear();
+        }
+        ensureRunSeed();
         auto chosen = pickRandom();
         if (chosen.has_value()) {
-            if (m_rouletteFinished) {
-                m_rouletteFinished = false;
-                m_requiredPercent = 1;
-                m_streak = 0;
-                m_skipsUsed = 0;
-                m_history.clear();
-            } else if (wasReroll) {
+            m_rollIndex++;
+            if (wasReroll) {
                 m_skipsUsed++;
             }
+            m_currentRunArchived = false;
             m_activeTarget = chosen;
             m_runActive = true;
             m_stopped = false;
@@ -472,6 +597,13 @@ std::optional<DemonEntry> RouletteManager::pickRandom() const {
     auto candidates = getFilteredEntries();
     if (candidates.empty()) return std::nullopt;
 
+    std::sort(candidates.begin(), candidates.end(), [](const DemonEntry& a, const DemonEntry& b) {
+        int posA = a.position > 0 ? a.position : INT_MAX;
+        int posB = b.position > 0 ? b.position : INT_MAX;
+        if (posA != posB) return posA < posB;
+        return a.levelID < b.levelID;
+    });
+
     int currentPlayID = 0;
     if (auto* pl = PlayLayer::get(); pl && pl->m_level) {
         currentPlayID = static_cast<int>(pl->m_level->m_levelID.value());
@@ -490,9 +622,8 @@ std::optional<DemonEntry> RouletteManager::pickRandom() const {
         }
     }
 
-    static std::mt19937 rng(std::random_device{}());
-    std::uniform_int_distribution<size_t> dist(0, candidates.size() - 1);
-    return candidates[dist(rng)];
+    uint64_t rolled = splitmix64(m_runSeedHash ^ (m_rollIndex * 0x9e3779b97f4a7c15ULL));
+    return candidates[static_cast<size_t>(rolled % candidates.size())];
 }
 
 void RouletteManager::loadList(DemonSource src, bool forceRefresh, std::function<void(bool ok)> onDone) {
@@ -651,6 +782,9 @@ void RouletteManager::onLevelCompletedSuccessfully() {
     m_activeTarget.reset();
     m_runActive = false;
     m_stopped = false;
+    if (m_rouletteFinished) {
+        archiveCurrentRun("100% Complete");
+    }
     saveRun();
 }
 
@@ -675,6 +809,9 @@ void RouletteManager::stopRun() {
     if (hasActiveTarget() || m_streak > 0) {
         saveRun();
     }
+    if (m_streak > 0 || !m_history.empty()) {
+        archiveCurrentRun("Stopped");
+    }
     m_activeTarget.reset();
     m_runActive = false;
     m_stopped = true;
@@ -684,17 +821,71 @@ void RouletteManager::stopRun() {
 }
 
 void RouletteManager::restartRun() {
+    if (!m_rouletteFinished && (m_streak > 0 || !m_history.empty())) {
+        archiveCurrentRun("Restarted");
+    }
     m_activeTarget.reset();
     m_runActive = false;
     m_stopped = false;
     m_rouletteFinished = false;
+    m_currentRunArchived = false;
     m_streak = 0;
     m_skipsUsed = 0;
     m_currentPercent = 0;
     m_requiredPercent = 1;
+    m_rollIndex = 0;
+    m_runSeedText.clear();
+    m_runSeedHash = 0;
+    ensureRunSeed();
     m_history.clear();
     saveActiveState();
     notifyListeners();
+}
+
+void RouletteManager::archiveCurrentRun(std::string const& outcome) {
+    if (m_currentRunArchived || (m_streak <= 0 && m_history.empty())) {
+        return;
+    }
+
+    ArchivedRun entry;
+    entry.timestamp = formatLocalTimestamp();
+    entry.outcome = outcome;
+    entry.source = getSourceName();
+    entry.mode = getProgressionModeName();
+    entry.range = getRangeSummary();
+    entry.seed = m_runSeedText;
+    entry.streak = m_streak;
+    entry.skipsUsed = m_skipsUsed;
+    entry.goalPercent = getGoalPercent();
+    entry.cleared = m_history;
+
+    m_archive.insert(m_archive.begin(), std::move(entry));
+    if (m_archive.size() > 25) {
+        m_archive.resize(25);
+    }
+    m_currentRunArchived = true;
+    saveArchive();
+}
+
+void RouletteManager::saveArchive() {
+    std::vector<matjson::Value> arr;
+    arr.reserve(m_archive.size());
+    for (const auto& run : m_archive) {
+        arr.push_back(archivedRunToJson(run));
+    }
+    Mod::get()->setSavedValue("run_archive", matjson::Value(std::move(arr)));
+}
+
+void RouletteManager::loadArchive() {
+    m_archive.clear();
+    auto val = Mod::get()->getSavedValue<matjson::Value>("run_archive", matjson::Value(nullptr));
+    if (auto arr = val.asArray()) {
+        for (const auto& item : arr.unwrap()) {
+            if (auto parsed = archivedRunFromJson(item)) {
+                m_archive.push_back(std::move(*parsed));
+            }
+        }
+    }
 }
 
 bool RouletteManager::saveRun() {
@@ -710,6 +901,9 @@ bool RouletteManager::saveRun() {
         {"current_percent", m_currentPercent},
         {"required_percent", m_requiredPercent},
         {"roulette_finished", m_rouletteFinished},
+        {"run_seed_text", m_runSeedText},
+        {"run_seed_hash", static_cast<int64_t>(m_runSeedHash)},
+        {"roll_index", static_cast<int64_t>(m_rollIndex)},
         {"progression_mode", getProgressionModeName()},
         {"source", getSourceName()},
         {"target", std::move(targetJson)},
@@ -737,6 +931,11 @@ bool RouletteManager::loadSavedRun() {
         100
     );
     m_rouletteFinished = saved["roulette_finished"].asBool().unwrapOr(false);
+    m_currentRunArchived = m_rouletteFinished;
+    m_runSeedText = saved["run_seed_text"].asString().unwrapOr("");
+    int64_t savedHash = saved["run_seed_hash"].asInt().unwrapOr(0);
+    m_runSeedHash = savedHash != 0 ? static_cast<uint64_t>(savedHash) : (!m_runSeedText.empty() ? hashSeedFnv1a(m_runSeedText) : 0);
+    m_rollIndex = static_cast<uint64_t>(std::max<int64_t>(0, saved["roll_index"].asInt().unwrapOr(0)));
     m_activeTarget = entryFromJson(saved["target"]);
     m_runActive = m_activeTarget.has_value();
     m_stopped = !m_runActive && !m_rouletteFinished;
@@ -785,8 +984,12 @@ void RouletteManager::saveActiveState() {
     mod->setSavedValue("current_percent", m_currentPercent);
     mod->setSavedValue("required_percent", m_requiredPercent);
     mod->setSavedValue("roulette_finished", m_rouletteFinished);
+    mod->setSavedValue("current_run_archived", m_currentRunArchived);
     mod->setSavedValue("run_active", m_runActive);
     mod->setSavedValue("stopped", m_stopped);
+    mod->setSavedValue("run_seed_text", m_runSeedText);
+    mod->setSavedValue("run_seed_hash", static_cast<int64_t>(m_runSeedHash));
+    mod->setSavedValue("roll_index", static_cast<int64_t>(m_rollIndex));
     mod->setSavedValue("history", m_history);
     mod->setSavedValue("target_level_id", m_activeTarget ? m_activeTarget->levelID : 0);
     mod->setSavedValue("active_target", m_activeTarget ? entryToJson(*m_activeTarget) : matjson::Value(nullptr));
@@ -800,8 +1003,13 @@ void RouletteManager::loadActiveState() {
     m_currentPercent = mod->getSavedValue<int>("current_percent", 0);
     m_requiredPercent = std::clamp(mod->getSavedValue<int>("required_percent", 1), 1, 100);
     m_rouletteFinished = mod->getSavedValue<bool>("roulette_finished", false);
+    m_currentRunArchived = mod->getSavedValue<bool>("current_run_archived", false);
     m_runActive = mod->getSavedValue<bool>("run_active", false);
     m_stopped = mod->getSavedValue<bool>("stopped", false);
+    m_runSeedText = mod->getSavedValue<std::string>("run_seed_text", "");
+    int64_t savedHash = mod->getSavedValue<int64_t>("run_seed_hash", 0);
+    m_runSeedHash = savedHash != 0 ? static_cast<uint64_t>(savedHash) : (!m_runSeedText.empty() ? hashSeedFnv1a(m_runSeedText) : 0);
+    m_rollIndex = static_cast<uint64_t>(std::max<int64_t>(0, mod->getSavedValue<int64_t>("roll_index", 0)));
     m_history = mod->getSavedValue<std::vector<std::string>>("history", {});
 
     auto targetVal = mod->getSavedValue<matjson::Value>("active_target", matjson::Value(nullptr));
@@ -823,14 +1031,16 @@ void RouletteManager::loadActiveState() {
 }
 
 std::string RouletteManager::buildSummaryMarkdown() const {
+    std::string seedLine = m_runSeedText.empty() ? "Auto" : m_runSeedText;
     std::string out = fmt::format(
         "**List:** {} ({})\n"
-        "**Mode:** {}\n"
+        "**Mode:** {} | **Seed:** `{}`\n"
         "**Streak:** {} (Best: {})\n"
         "**Goal:** {}% | **Skips Used:** {}\n",
         getSourceName(),
         getRangeSummary(),
         getProgressionModeName(),
+        seedLine,
         m_streak,
         m_bestStreak,
         getGoalPercent(),
@@ -854,16 +1064,41 @@ std::string RouletteManager::buildSummaryMarkdown() const {
             out += fmt::format("{}. {}\n", i + 1, m_history[i]);
         }
     }
+
+    out += "\n### Finished Run Archive\n";
+    if (m_archive.empty()) {
+        out += "- *No past runs archived yet.*\n";
+    } else {
+        for (size_t i = 0; i < m_archive.size(); ++i) {
+            const auto& r = m_archive[i];
+            std::string rSeed = r.seed.empty() ? "-" : r.seed;
+            out += fmt::format(
+                "{}. **[{}]** {} | {} ({}) — Streak **{}**, Skips {}, Goal {}% | Seed `{}` ({})\n",
+                i + 1,
+                r.outcome,
+                r.source,
+                r.mode,
+                r.range,
+                r.streak,
+                r.skipsUsed,
+                r.goalPercent,
+                rSeed,
+                r.timestamp
+            );
+        }
+    }
     return out;
 }
 
 std::string RouletteManager::buildSummaryPlainText() const {
+    std::string seedLine = m_runSeedText.empty() ? "Auto" : m_runSeedText;
     std::string out = fmt::format(
-        "Demon Roulette ({} | {} | {})\n"
+        "Demon Roulette ({} | {} | {} | Seed: {})\n"
         "Streak: {} (Best: {}) | Goal: {}% | Skips: {}\n",
         getSourceName(),
         getRangeSummary(),
         getProgressionModeName(),
+        seedLine,
         m_streak,
         m_bestStreak,
         getGoalPercent(),

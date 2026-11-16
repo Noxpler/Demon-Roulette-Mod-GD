@@ -253,15 +253,28 @@ class $modify(RoulettePlayLayer, PlayLayer) {
         }
 
         if (!f->m_goalHudLabel) {
-            auto safe = utils::getSafeAreaRect();
             f->m_goalHudLabel = CCLabelBMFont::create("", "bigFont.fnt");
             f->m_goalHudLabel->setID("demon-roulette-goal-hud"_spr);
-            f->m_goalHudLabel->setAnchorPoint(ccp(0.0f, 1.0f));
-            f->m_goalHudLabel->setPosition(ccp(safe.origin.x + 8.0f, safe.origin.y + safe.size.height - 6.0f));
-            f->m_goalHudLabel->setScale(0.32f);
             f->m_goalHudLabel->setOpacity(175);
             this->addChild(f->m_goalHudLabel, 20);
         }
+
+        auto safe = utils::getSafeAreaRect();
+        const std::string& corner = mgr->getHudCorner();
+        if (corner == "Top-Right") {
+            f->m_goalHudLabel->setAnchorPoint(ccp(1.0f, 1.0f));
+            f->m_goalHudLabel->setPosition(ccp(safe.origin.x + safe.size.width - 8.0f, safe.origin.y + safe.size.height - 6.0f));
+        } else if (corner == "Bottom-Left") {
+            f->m_goalHudLabel->setAnchorPoint(ccp(0.0f, 0.0f));
+            f->m_goalHudLabel->setPosition(ccp(safe.origin.x + 8.0f, safe.origin.y + 6.0f));
+        } else if (corner == "Bottom-Right") {
+            f->m_goalHudLabel->setAnchorPoint(ccp(1.0f, 0.0f));
+            f->m_goalHudLabel->setPosition(ccp(safe.origin.x + safe.size.width - 8.0f, safe.origin.y + 6.0f));
+        } else {
+            f->m_goalHudLabel->setAnchorPoint(ccp(0.0f, 1.0f));
+            f->m_goalHudLabel->setPosition(ccp(safe.origin.x + 8.0f, safe.origin.y + safe.size.height - 6.0f));
+        }
+        f->m_goalHudLabel->setScale(mgr->getHudScale());
 
         std::string text = f->m_cheatedThisAttempt
             ? "Roulette: Cheats Detected"

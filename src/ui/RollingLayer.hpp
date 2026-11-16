@@ -48,4 +48,5 @@ private:
     void setReelItems(const std::vector<DemonEntry>& items, size_t centerIndex);
     cocos2d::CCNode* createCardNode(const DemonEntry& entry, bool placeholder = false);
     void playTickSFX();
+    void playLandSFX();
 };

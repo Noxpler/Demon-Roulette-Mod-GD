@@ -2,10 +2,24 @@
 
 #include <Geode/Geode.hpp>
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
 #include <vector>
+
+struct ArchivedRun {
+    std::string timestamp;
+    std::string outcome;
+    std::string source;
+    std::string mode;
+    std::string range;
+    std::string seed;
+    int streak = 0;
+    int skipsUsed = 0;
+    int goalPercent = 100;
+    std::vector<std::string> cleared;
+};
 
 struct DemonEntry {
     std::string name;
@@ -45,7 +59,11 @@ public:
     bool isIncludeTwoPlayer() const { return m_includeTwoPlayer; }
     bool isExcludeCompleted() const { return m_excludeCompleted; }
     bool isStrictMode() const { return m_strictMode; }
+    bool isWheelSfxEnabled() const { return m_wheelSfx; }
     bool isInLevelHudEnabled() const { return m_inLevelHud; }
+    const std::string& getHudCorner() const { return m_hudCorner; }
+    float getHudScale() const { return m_hudScale; }
+    const std::string& getRunSeed() const { return m_runSeedText; }
     bool isAllLevels() const { return m_allLevels; }
     const std::string& getRankPreset() const { return m_rankPreset; }
     std::string getRangeSummary() const;
@@ -86,6 +104,7 @@ public:
     int getRequiredPercent() const;
     int getGoalPercent() const;
     const std::vector<std::string>& getHistory() const { return m_history; }
+    const std::vector<ArchivedRun>& getArchivedRuns() const { return m_archive; }
     std::string buildSummaryMarkdown() const;
     std::string buildSummaryPlainText() const;
 
@@ -100,6 +119,10 @@ private:
     void notifyListeners();
     void saveActiveState();
     void loadActiveState();
+    void ensureRunSeed();
+    void archiveCurrentRun(std::string const& outcome);
+    void saveArchive();
+    void loadArchive();
 
     void loadList(DemonSource src, bool forceRefresh, std::function<void(bool ok)> onDone);
     void fetchPointercrate(bool forceRefresh, std::function<void(bool ok)> onDone);
@@ -120,7 +143,11 @@ private:
     bool m_includeTwoPlayer = true;
     bool m_excludeCompleted = false;
     bool m_strictMode = false;
+    bool m_wheelSfx = true;
     bool m_inLevelHud = true;
+    std::string m_hudCorner = "Top-Left";
+    float m_hudScale = 0.32f;
+    std::string m_configuredSeed;
     bool m_allLevels = true;
     std::string m_rankPreset = "All Levels";
     int m_rangeStart = 1;
@@ -130,12 +157,17 @@ private:
     bool m_runActive = false;
     bool m_stopped = false;
     bool m_rouletteFinished = false;
+    bool m_currentRunArchived = false;
     int m_streak = 0;
     int m_bestStreak = 0;
     int m_skipsUsed = 0;
     int m_currentPercent = 0;
     int m_requiredPercent = 1;
+    std::string m_runSeedText;
+    uint64_t m_runSeedHash = 0;
+    uint64_t m_rollIndex = 0;
     std::vector<std::string> m_history;
+    std::vector<ArchivedRun> m_archive;
     std::optional<DemonEntry> m_activeTarget;
 
     int m_nextListenerToken = 1;

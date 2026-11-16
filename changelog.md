@@ -1,6 +1,8 @@
 # v1.2.0
-- Added Run History viewer and End-of-Run Summary popup with Copy Stats support.
-- Added toggleable In-Level Goal HUD setting (`Goal % | Streak`).
+- Added Run History viewer, Finished Run Archive, and End-of-Run Summary popup with Copy Stats support.
+- Added Seeded Runs (`Run Seed` setting + auto-generated shareable seeds) for deterministic demon order across devices.
+- Added toggleable In-Level Goal HUD setting (`Goal % | Streak`) with configurable HUD Corner and HUD Scale.
+- Added wheel tick and landing sound effects (with toggle in Settings).
 - Added Strict Mode (locks rerolls once a demon is rolled) and a Skips Used counter.
 - Added Rank Range Presets (`All Levels`, `Main List`, `Extended List`, `Top 150`, `Legacy`) and a `Use Custom Rank Range` toggle that locks Min/Max inputs when inactive.
 - Added Unbeaten Levels Only filter to skip demons you already have 100% normal completion on.
