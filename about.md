@@ -6,7 +6,7 @@ Spin an animated roulette wheel to roll random extreme demons from **AREDL** or 
 - **Two Demon Lists:** Pull levels from either **AREDL** or **Pointercrate** with live caching and refresh support.
 - **Two Progression Modes:**
   - **Completion:** Beat each rolled demon (100%) to build your streak.
-  - **% At A Time:** Classic Demon Roulette rules — reach **1%** on your first demon, **2%** on your second, and work your way up to **100%**.
+  - **% At A Time:** Classic Demon Roulette rules: reach **1%** on your first demon, **2%** on your second, and work your way up to **100%**.
 - **Presets, Filters & Seeded Runs:** Pick from **Rank Presets** (All Levels, Main List, Extended List, Top 150, Legacy, or Custom range), toggle **2-Player Levels** or **Unbeaten Levels Only**, and set a **Run Seed** (or copy your auto-generated seed) so friends get the exact same demon sequence.
 - **In-Level Goal HUD:** Optional corner overlay showing your current goal percentage and streak while playing, with configurable **HUD Corner** and **HUD Scale**.
 - **Wheel Sound Effects:** Plays crisp tick and landing SFX during spins (toggleable in Settings).

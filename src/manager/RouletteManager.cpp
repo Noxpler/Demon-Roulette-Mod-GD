@@ -1073,7 +1073,7 @@ std::string RouletteManager::buildSummaryMarkdown() const {
             const auto& r = m_archive[i];
             std::string rSeed = r.seed.empty() ? "-" : r.seed;
             out += fmt::format(
-                "{}. **[{}]** {} | {} ({}) — Streak **{}**, Skips {}, Goal {}% | Seed `{}` ({})\n",
+                "{}. **[{}]** {} | {} ({}) | Streak **{}**, Skips {}, Goal {}% | Seed `{}` ({})\n",
                 i + 1,
                 r.outcome,
                 r.source,

@@ -2,6 +2,9 @@
 #include "../manager/RouletteManager.hpp"
 
 #include <Geode/Geode.hpp>
+#include <Geode/binding/FMODAudioEngine.hpp>
+#include <Geode/binding/FMODSound.hpp>
+#include <Geode/fmod/fmod.hpp>
 #include <Geode/ui/NineSlice.hpp>
 #include <algorithm>
 #include <cmath>
@@ -52,6 +55,28 @@ namespace {
 int s_cachedTargetID = 0;
 DemonEntry s_cachedLeft;
 DemonEntry s_cachedRight;
+
+void playWheelEffect(char const* file, float pitch, float volumeScale) {
+    if (!RouletteManager::get()->isWheelSfxEnabled()) return;
+    auto* engine = FMODAudioEngine::sharedEngine();
+    if (!engine) return;
+
+    if (PlayLayer::get() && engine->m_system) {
+        float sfxVol = engine->m_sfxVolume;
+        if (sfxVol <= 0.001f) return;
+        if (auto* sound = engine->preloadEffect(file); sound && sound->m_sound) {
+            FMOD::Channel* ch = nullptr;
+            if (engine->m_system->playSound(sound->m_sound, nullptr, true, &ch) == FMOD_OK && ch) {
+                ch->setVolume(sfxVol * volumeScale);
+                ch->setPitch(pitch);
+                ch->setPaused(false);
+                return;
+            }
+        }
+    }
+
+    engine->playEffect(file, pitch, 0.0f, volumeScale);
+}
 }
 
 void RollingLayer::showIdleState(const std::optional<DemonEntry>& activeTarget, const std::string& modeName) {
@@ -257,11 +282,9 @@ void RollingLayer::update(float dt) {
 }
 
 void RollingLayer::playTickSFX() {
-    if (!RouletteManager::get()->isWheelSfxEnabled()) return;
-    FMODAudioEngine::sharedEngine()->playEffect("counter003.ogg", 1.15f, 0.0f, 0.55f);
+    playWheelEffect("counter003.ogg", 1.15f, 0.55f);
 }
 
 void RollingLayer::playLandSFX() {
-    if (!RouletteManager::get()->isWheelSfxEnabled()) return;
-    FMODAudioEngine::sharedEngine()->playEffect("crystal01.ogg", 1.0f, 0.0f, 0.75f);
+    playWheelEffect("crystal01.ogg", 1.0f, 0.75f);
 }
