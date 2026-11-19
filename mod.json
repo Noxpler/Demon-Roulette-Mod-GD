@@ -1,0 +1,190 @@
+{
+	"geode": "5.9.0",
+	"gd": {
+		"win": "2.2081",
+		"mac": "2.2081",
+		"android": "2.2081",
+		"ios": "2.2081"
+	},
+	"id": "centidevs.demon-roulette",
+	"name": "Demon Roulette",
+	"version": "v1.3.0",
+	"developer": "CentiDevs",
+	"description": "Spin the wheel on a random demon from AREDL or Pointercrate, track your progress and streak, and jump straight to the level.",
+	"tags": [
+		"gameplay",
+		"online",
+		"interface",
+		"utility"
+	],
+	"links": {
+		"source": "https://github.com/Noxpler/Demon-Roulette-Mod-GD",
+		"community": "https://discord.gg/h76pRsuFch"
+	},
+	"dependencies": {
+		"geode.node-ids": {
+			"version": ">=v1.23.3",
+			"required": false
+		}
+	},
+	"settings": {
+		"general-header": {
+			"type": "title",
+			"name": "Mode & Filters"
+		},
+		"source": {
+			"type": "string",
+			"name": "Demon List Mode",
+			"description": "Which demon list to roll from.",
+			"default": "AREDL",
+			"one-of": [
+				"AREDL",
+				"Pointercrate"
+			]
+		},
+		"progression-mode": {
+			"type": "string",
+			"name": "Progression Mode",
+			"description": "Completion requires 100% on each demon. % At A Time requires 1% on level 1, 2% on level 2, up to 100%.",
+			"default": "Completion",
+			"one-of": [
+				"Completion",
+				"% At A Time"
+			]
+		},
+		"run-seed": {
+			"type": "string",
+			"name": "Run Seed",
+			"description": "Optional seed so others roll the same demon order. Leave empty for random.",
+			"default": ""
+		},
+		"include-two-player": {
+			"type": "bool",
+			"name": "Include 2-Player Levels",
+			"description": "Allow 2-player demons in spins.",
+			"default": true
+		},
+		"exclude-completed": {
+			"type": "bool",
+			"name": "Unbeaten Levels Only",
+			"description": "Skip demons you already have 100% on.",
+			"default": false
+		},
+		"strict-mode": {
+			"type": "bool",
+			"name": "Strict Mode (No Rerolls)",
+			"description": "Lock rerolling once a demon is rolled.",
+			"default": false
+		},
+		"wheel-sfx": {
+			"type": "bool",
+			"name": "Wheel Sound Effects",
+			"description": "Play tick and landing SFX while spinning.",
+			"default": true
+		},
+		"in-level-hud": {
+			"type": "bool",
+			"name": "In-Level Goal HUD",
+			"description": "Show your current roulette target % and streak while playing.",
+			"default": true
+		},
+		"hud-corner": {
+			"type": "string",
+			"name": "HUD Corner",
+			"description": "Screen corner for the in-level Goal HUD.",
+			"default": "Top-Left",
+			"enable-if": "in-level-hud",
+			"enable-if-description": "Enable In-Level Goal HUD to choose its corner.",
+			"one-of": [
+				"Top-Left",
+				"Top-Right",
+				"Bottom-Left",
+				"Bottom-Right"
+			]
+		},
+		"hud-scale": {
+			"type": "float",
+			"name": "HUD Scale",
+			"description": "Text size scale for the in-level Goal HUD.",
+			"default": 0.32,
+			"min": 0.2,
+			"max": 0.8,
+			"enable-if": "in-level-hud",
+			"enable-if-description": "Enable In-Level Goal HUD to adjust its scale.",
+			"control": {
+				"arrows": true,
+				"arrow-step": 0.04,
+				"slider": true,
+				"slider-step": 0.02,
+				"input": true
+			}
+		},
+		"auto-navigate": {
+			"type": "bool",
+			"name": "Auto-Open Rolled Level",
+			"description": "Open the rolled level right after landing.",
+			"default": true
+		},
+		"range-header": {
+			"type": "title",
+			"name": "Rank Range"
+		},
+		"rank-preset": {
+			"type": "string",
+			"name": "Rank Preset",
+			"description": "Pick a rank slice from the demon list.",
+			"default": "All Levels",
+			"enable-if": "!use-custom-range",
+			"enable-if-description": "Disable Use Custom Rank Range to choose a preset.",
+			"one-of": [
+				"All Levels",
+				"Main List (#1-75)",
+				"Extended List (#76-150)",
+				"Top 150 (#1-150)",
+				"Legacy (#151+)"
+			]
+		},
+		"use-custom-range": {
+			"type": "bool",
+			"name": "Use Custom Rank Range",
+			"description": "Override Rank Preset and use Min Rank and Max Rank below.",
+			"default": false
+		},
+		"range-start": {
+			"type": "int",
+			"name": "Min Rank (Hardest)",
+			"description": "Highest list rank to include (e.g. 1 = #1 demon).",
+			"default": 1,
+			"min": 1,
+			"max": 5000,
+			"enable-if": "use-custom-range",
+			"enable-if-description": "Enable Use Custom Rank Range to edit Min Rank.",
+			"control": {
+				"arrows": true,
+				"big-arrows": true,
+				"arrow-step": 1,
+				"big-arrow-step": 25,
+				"slider": false,
+				"input": true
+			}
+		},
+		"range-end": {
+			"type": "int",
+			"name": "Max Rank (Easiest)",
+			"description": "Lowest list rank to include (e.g. 150 = #150 demon).",
+			"default": 150,
+			"min": 1,
+			"max": 5000,
+			"enable-if": "use-custom-range",
+			"enable-if-description": "Enable Use Custom Rank Range to edit Max Rank.",
+			"control": {
+				"arrows": true,
+				"big-arrows": true,
+				"arrow-step": 1,
+				"big-arrow-step": 25,
+				"slider": false,
+				"input": true
+			}
+		}
+	}
+}

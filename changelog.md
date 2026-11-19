@@ -1,0 +1,31 @@
+# v1.3.0
+- Split networking, level navigation, run models, and save serialization into separate modules (`DemonApi`, `LevelOpener`, `RunData`, `RunSave`).
+- Replaced raw `std::thread` downloads with Geode `async::runtime().spawnBlocking` and shared cache helpers.
+- Switched settings refresh tracking to `SettingChangedEventV3` with `ListenerHandle`, and simplified save storage to `matjson::Serialize` with automatic migration from older saves.
+- Optimized wheel spinning by sorting lists once on download, picking random entries by pointer without full-list copies, generating only the wheel cards needed for display, and scheduling `RollingLayer::update` only during spins.
+- Replaced legacy Cocos macros and `CCCallFunc` navigation wrappers with modern initializers, `CallFuncExt`, and `CCScheduler` transition handling.
+
+# v1.2.0
+- Added Run History viewer, Finished Run Archive, and End-of-Run Summary popup with Copy Stats support.
+- Added Seeded Runs (`Run Seed` setting + auto-generated shareable seeds) for deterministic demon order across devices.
+- Added toggleable In-Level Goal HUD setting (`Goal % | Streak`) with configurable HUD Corner and HUD Scale.
+- Added wheel tick and landing sound effects (with toggle in Settings).
+- Added Strict Mode (locks rerolls once a demon is rolled) and a Skips Used counter.
+- Added Rank Range Presets (`All Levels`, `Main List`, `Extended List`, `Top 150`, `Legacy`) and a `Use Custom Rank Range` toggle that locks Min/Max inputs when inactive.
+- Added Unbeaten Levels Only filter to skip demons you already have 100% normal completion on.
+- Added macOS support alongside Windows, Android, and iOS.
+- Fixed false cheat detections on instant respawn, dual deaths, Safe Mode completions, and level resets, and fixed Custom Rank settings parsing in `mod.json`.
+
+# v1.1.0
+- Added Android (`android32` & `android64`) and iOS support.
+- Added `% At A Time` progression mode (`1%` on demon 1, `2%` on demon 2, up to `100%`) alongside `Completion` mode.
+- Added `Include 2-Player Levels` setting toggle.
+- Auto-save roulette runs after every new percentage and goal completion.
+- Replace previous level scenes when rolling into a new demon so exiting returns cleanly without stepping through previous levels.
+- Added fair-play checks ignoring Practice Mode, Test Mode, StartPos attempts, noclip deaths, and scheduler speedhacks.
+- Fixed in-level `PlayLayer` exit/transition conflicts when rolling while already inside a level, and updated the Next/Start button prompt after completing a goal.
+- Polished rolling cards to remove extra divider lines and keep real neighbor cards after landing.
+- Updated mod logo styling.
+
+# v1.0.0
+- Initial release with AREDL and Pointercrate demon roulette, customizable rank ranges, animated wheel popup, streak tracking, and manual Save/Load run support.
