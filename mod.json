@@ -8,7 +8,7 @@
 	},
 	"id": "centidevs.demon-roulette",
 	"name": "Demon Roulette",
-	"version": "v1.2.0",
+	"version": "v1.3.0",
 	"developer": "CentiDevs",
 	"description": "Spin the wheel on a random demon from AREDL or Pointercrate, track your progress and streak, and jump straight to the level.",
 	"tags": [
@@ -35,7 +35,7 @@
 		"source": {
 			"type": "string",
 			"name": "Demon List Mode",
-			"description": "Select which demon list leaderboard to roll levels from.",
+			"description": "Which demon list to roll from.",
 			"default": "AREDL",
 			"one-of": [
 				"AREDL",
@@ -45,7 +45,7 @@
 		"progression-mode": {
 			"type": "string",
 			"name": "Progression Mode",
-			"description": "Completion requires 100% on each demon. % At A Time requires 1% on level 1, 2% on level 2, and so on up to 100%.",
+			"description": "Completion requires 100% on each demon. % At A Time requires 1% on level 1, 2% on level 2, up to 100%.",
 			"default": "Completion",
 			"one-of": [
 				"Completion",
@@ -55,31 +55,31 @@
 		"run-seed": {
 			"type": "string",
 			"name": "Run Seed",
-			"description": "Optional seed for deterministic rolls (share with others to get the same demon order). Leave blank for random.",
+			"description": "Optional seed so others roll the same demon order. Leave empty for random.",
 			"default": ""
 		},
 		"include-two-player": {
 			"type": "bool",
 			"name": "Include 2-Player Levels",
-			"description": "Allow 2-player levels to be rolled. Disable to exclude 2-player levels from the pool.",
+			"description": "Allow 2-player demons in spins.",
 			"default": true
 		},
 		"exclude-completed": {
 			"type": "bool",
 			"name": "Unbeaten Levels Only",
-			"description": "Skip demons you already have 100% normal completion on locally.",
+			"description": "Skip demons you already have 100% on.",
 			"default": false
 		},
 		"strict-mode": {
 			"type": "bool",
 			"name": "Strict Mode (No Rerolls)",
-			"description": "Disable rerolling once an active demon target has been rolled.",
+			"description": "Lock rerolling once a demon is rolled.",
 			"default": false
 		},
 		"wheel-sfx": {
 			"type": "bool",
 			"name": "Wheel Sound Effects",
-			"description": "Play tick and landing sound effects when spinning the roulette wheel.",
+			"description": "Play tick and landing SFX while spinning.",
 			"default": true
 		},
 		"in-level-hud": {
@@ -122,7 +122,7 @@
 		"auto-navigate": {
 			"type": "bool",
 			"name": "Auto-Open Rolled Level",
-			"description": "Automatically navigate to the level page after the roulette lands.",
+			"description": "Open the rolled level right after landing.",
 			"default": true
 		},
 		"range-header": {
@@ -132,7 +132,7 @@
 		"rank-preset": {
 			"type": "string",
 			"name": "Rank Preset",
-			"description": "Quickly select a rank slice from the demon list.",
+			"description": "Pick a rank slice from the demon list.",
 			"default": "All Levels",
 			"enable-if": "!use-custom-range",
 			"enable-if-description": "Disable Use Custom Rank Range to choose a preset.",
