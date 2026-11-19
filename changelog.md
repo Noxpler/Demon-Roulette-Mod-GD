@@ -1,3 +1,10 @@
+# v1.3.0
+- Split networking, level navigation, run models, and save serialization into separate modules (`DemonApi`, `LevelOpener`, `RunData`, `RunSave`).
+- Replaced raw `std::thread` downloads with Geode `async::runtime().spawnBlocking` and shared cache helpers.
+- Switched settings refresh tracking to `SettingChangedEventV3` with `ListenerHandle`, and simplified save storage to `matjson::Serialize` with automatic migration from older saves.
+- Optimized wheel spinning by sorting lists once on download, picking random entries by pointer without full-list copies, generating only the wheel cards needed for display, and scheduling `RollingLayer::update` only during spins.
+- Replaced legacy Cocos macros and `CCCallFunc` navigation wrappers with modern initializers, `CallFuncExt`, and `CCScheduler` transition handling.
+
 # v1.2.0
 - Added Run History viewer, Finished Run Archive, and End-of-Run Summary popup with Copy Stats support.
 - Added Seeded Runs (`Run Seed` setting + auto-generated shareable seeds) for deterministic demon order across devices.
@@ -15,7 +22,7 @@
 - Added `Include 2-Player Levels` setting toggle.
 - Auto-save roulette runs after every new percentage and goal completion.
 - Replace previous level scenes when rolling into a new demon so exiting returns cleanly without stepping through previous levels.
-- Improved cheat detection using Eclipse and MegaHack Safe Mode APIs alongside Noclip, StartPos, and scheduler speedhack checks.
+- Added fair-play checks ignoring Practice Mode, Test Mode, StartPos attempts, noclip deaths, and scheduler speedhacks.
 - Fixed in-level `PlayLayer` exit/transition conflicts when rolling while already inside a level, and updated the Next/Start button prompt after completing a goal.
 - Polished rolling cards to remove extra divider lines and keep real neighbor cards after landing.
 - Updated mod logo styling.
