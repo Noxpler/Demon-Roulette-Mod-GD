@@ -7,5 +7,5 @@
 class DemonApi {
     public:
         static DemonApi* get();
-        void fetchJson(const std::string& url, std::function<void(std::optional<matjson::Value>)> callback);
+        void fetchJson(const std::string& url, const std::string& cacheFile, bool forceRefresh, std::function<void(std::optional<matjson::Value>)> callback);
 };

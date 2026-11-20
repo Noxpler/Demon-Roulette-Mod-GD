@@ -71,13 +71,25 @@ bool RoulettePopup::init() {
     m_loadButton = addButton("Load Save", 80, "GJ_button_02.png", 0.44f, menu_selector(RoulettePopup::onLoadSave));
     m_restartButton = addButton("Reset", 74, "GJ_button_06.png", 0.46f, menu_selector(RoulettePopup::onRestart));
     actionMenu->updateLayout();
+
+    m_targetLabel = CCLabelBMFont::create("No Active Target - Press Start!", "bigFont.fnt");
+    m_targetLabel->setAnchorPoint({0.f, 0.5f});
+    m_targetLabel->setPosition({centerX - cardwidth / 2.f + 12.f, 123.f});
+    if (auto& target = RouletteManager::get()->getActiveTarget()) {
+        m_targetLabel->setString(
+            fmt::format("#{} {} (ID: {})", target->position, target->name, target->levelID).c_str()
+        );
+    }
+    m_targetLabel->limitLabelWidth(292.f, 0.35f, 0.14f);
+    m_mainLayer->addChild(m_targetLabel, 2);
+
     updateButtons();
 
     return true;
 }
 
 void RoulettePopup::updateButtons() {
-    bool hasRun = false;
+    bool hasRun = RouletteManager::get()->getActiveTarget().has_value();
     bool hasSave = false;
 
     setButtonState(m_startButton, true);
@@ -90,13 +102,21 @@ void RoulettePopup::updateButtons() {
 
 void RoulettePopup::onSpin(CCObject*) {
     Ref<RoulettePopup> manager = this;
-    RouletteManager::get()->fetchRouletteData([manager](bool ok) {
+    RouletteManager::get()->spin([manager](std::optional<DemonEntry> picked) {
         if (!manager || !manager->getParent()) return;
-            auto msg = ok
-                ? fmt::format("Loaded {} demons", RouletteManager::get()->getRouletteDataCount())
-                : std::string("Failed to load AREDL");
-            Notification::create(msg, ok ? NotificationIcon::Success : NotificationIcon::Error)->show();
-        });
+        
+        if (!picked) {
+            Notification::create("Failed to load demon list!", NotificationIcon::Error)->show();
+            return;
+        }
+
+        manager->m_targetLabel->setString(
+            fmt::format("#{} {} (ID: {})", picked->position, picked->name, picked->levelID).c_str()
+        );
+
+        manager->m_targetLabel->limitLabelWidth(292.f, 0.35f, 0.14f);
+        manager->updateButtons();
+    });
 }
 
 void RoulettePopup::onOpenHistory(CCObject*) {}
