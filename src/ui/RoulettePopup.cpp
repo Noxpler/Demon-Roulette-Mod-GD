@@ -1,4 +1,5 @@
 #include "RoulettePopup.hpp"
+#include "../manager/RouletteManager.hpp"
 #include <Geode/ui/NineSlice.hpp>
 #include <Geode/ui/Notification.hpp>
 #include <Geode/ui/GeodeUI.hpp>
@@ -88,7 +89,14 @@ void RoulettePopup::updateButtons() {
 }
 
 void RoulettePopup::onSpin(CCObject*) {
-    Notification::create("Start Clicked!", NotificationIcon::Info)->show();
+    Ref<RoulettePopup> manager = this;
+    RouletteManager::get()->fetchRouletteData([manager](bool ok) {
+        if (!manager || !manager->getParent()) return;
+            auto msg = ok
+                ? fmt::format("Loaded {} demons", RouletteManager::get()->getRouletteDataCount())
+                : std::string("Failed to load AREDL");
+            Notification::create(msg, ok ? NotificationIcon::Success : NotificationIcon::Error)->show();
+        });
 }
 
 void RoulettePopup::onOpenHistory(CCObject*) {}
