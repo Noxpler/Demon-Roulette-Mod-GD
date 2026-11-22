@@ -1,5 +1,6 @@
 #include "RoulettePopup.hpp"
 #include "../manager/RouletteManager.hpp"
+#include "../manager/LevelOpener.hpp"
 #include <Geode/ui/NineSlice.hpp>
 #include <Geode/ui/Notification.hpp>
 #include <Geode/ui/GeodeUI.hpp>
@@ -72,6 +73,7 @@ bool RoulettePopup::init() {
     m_restartButton = addButton("Reset", 74, "GJ_button_06.png", 0.46f, menu_selector(RoulettePopup::onRestart));
     actionMenu->updateLayout();
 
+    // target label (shows ur current target and its stats etc)
     m_targetLabel = CCLabelBMFont::create("No Active Target - Press Start!", "bigFont.fnt");
     m_targetLabel->setAnchorPoint({0.f, 0.5f});
     m_targetLabel->setPosition({centerX - cardwidth / 2.f + 12.f, 123.f});
@@ -82,6 +84,14 @@ bool RoulettePopup::init() {
     }
     m_targetLabel->limitLabelWidth(292.f, 0.35f, 0.14f);
     m_mainLayer->addChild(m_targetLabel, 2);
+
+    // manual play (open level) button
+    m_playButton = CCMenuItemSpriteExtra::create(
+        ButtonSprite::create("Play Level", 99, true, "goldFont.fnt", "GJ_button_01.png", 32.f, 0.45f),
+        this, menu_selector(RoulettePopup::onPlay)
+    );
+    m_playButton->setPosition({centerX + cardwidth / 2.f - 64.f, 104.f});
+    m_buttonMenu->addChild(m_playButton);
 
     updateButtons();
 
@@ -122,7 +132,13 @@ void RoulettePopup::onSpin(CCObject*) {
 void RoulettePopup::onOpenHistory(CCObject*) {}
 void RoulettePopup::onRefreshList(CCObject*) {}
 void RoulettePopup::onOpenSettings(CCObject*) {}
-void RoulettePopup::onPlay(CCObject*) {}
+
+void RoulettePopup::onPlay(CCObject*) {
+    if (auto& target = RouletteManager::get()->getActiveTarget()) {
+        LevelOpener::get()->openLevel(target->levelID);
+        this->onClose(nullptr);
+    }
+}
 
 void RoulettePopup::onStop(CCObject*) {}
 void RoulettePopup::onSave(CCObject*) {}
