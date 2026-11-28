@@ -4,6 +4,7 @@
 #include <Geode/ui/NineSlice.hpp>
 #include <Geode/ui/Notification.hpp>
 #include <Geode/ui/GeodeUI.hpp>
+#include <algorithm>
 
 using namespace geode::prelude;
 
@@ -33,6 +34,7 @@ bool RoulettePopup::init() {
 
     const float centerX = m_size.width / 2.f;
     const float cardwidth = 420.f;
+    const float leftEdge = centerX - cardwidth / 2.f + 12.f;
 
     auto* actionMenu = CCMenu::create();
     actionMenu->setContentSize({cardwidth, 42.f});
@@ -85,6 +87,13 @@ bool RoulettePopup::init() {
     m_targetLabel->limitLabelWidth(292.f, 0.35f, 0.14f);
     m_mainLayer->addChild(m_targetLabel, 2);
 
+    // progress label
+    m_progressLabel = CCLabelBMFont::create("Progress: 0% / 100% | Streak: 0", "goldFont.fnt");
+    m_progressLabel->setAnchorPoint({0.f, 0.5f});
+    m_progressLabel->setPosition({leftEdge, 104.f});
+    m_progressLabel->limitLabelWidth(292.f, 0.38f, 0.16f);
+    m_mainLayer->addChild(m_progressLabel, 2);
+
     // manual play (open level) button
     m_playButton = CCMenuItemSpriteExtra::create(
         ButtonSprite::create("Play Level", 99, true, "goldFont.fnt", "GJ_button_01.png", 32.f, 0.45f),
@@ -93,21 +102,63 @@ bool RoulettePopup::init() {
     m_playButton->setPosition({centerX + cardwidth / 2.f - 64.f, 104.f});
     m_buttonMenu->addChild(m_playButton);
 
+    // progress bar
+    auto* barTrack = CCLayerColor::create({10, 12, 22, 235}, m_progressBarWidth, 10.f);
+    barTrack->setPosition({leftEdge, 82.f});
+    m_mainLayer->addChild(barTrack, 2);
+
+    m_progressFill = CCLayerColor::create({80, 225, 115, 255}, 0.f, 8.f);
+    m_progressFill->setPosition({leftEdge + 1.f, 83.f});
+    m_mainLayer->addChild(m_progressFill, 3);
+
+    refreshUI();
     updateButtons();
 
     return true;
 }
 
-void RoulettePopup::updateButtons() {
-    bool hasRun = RouletteManager::get()->getActiveTarget().has_value();
-    bool hasSave = false;
+void RoulettePopup::refreshUI() {
+    auto* mgr = RouletteManager::get();
+    int pct = mgr->getCurrentPercent();
+    int goalPct = mgr->getGoalPercent();
 
-    setButtonState(m_startButton, true);
+    if (m_targetLabel) {
+        if (auto& target = mgr->getActiveTarget()) {
+            m_targetLabel->setString(fmt::format("#{} {} (ID: {})", target->position, target->name, target->levelID).c_str());
+        } else if (mgr->isRouletteFinished()) {
+            m_targetLabel->setString("Roulette Complete! Press Reset for a new run");
+        } else {
+            m_targetLabel->setString("No Active Target - Press Start!");
+        }
+        m_targetLabel->limitLabelWidth(292.f, 0.35f, 0.14f);
+    }
+
+    if (m_progressLabel) {
+        m_progressLabel->setString(fmt::format("Progress: {}% / {}% | Streak: {} (Best: {})", pct, goalPct, mgr->getStreak(), mgr->getBestStreak()).c_str());
+        m_progressLabel->limitLabelWidth(292.f, 0.38f, 0.16f);
+    }
+
+    if (m_progressFill) {
+        float ratio = goalPct > 0 ? std::clamp(float(pct) / float(goalPct), 0.f, 1.f) : 0.f;
+        m_progressFill->setContentSize({std::max(0.f, (m_progressBarWidth - 2.f)* ratio), 8.f});
+        m_progressFill->setColor(pct >= goalPct ? ccColor3B{255, 215, 70} : ccColor3B{80, 225, 115});
+    }
+
+    updateButtons();
+}
+
+void RoulettePopup::updateButtons() {
+    auto* mgr = RouletteManager::get();
+    bool hasTarget = mgr->getActiveTarget().has_value();
+    bool hasRun = hasTarget || mgr->getStreak() > 0 || mgr->isRouletteFinished();
+    bool hasSave = mgr->hasSavedRun();
+
+    setButtonState(m_startButton, !mgr->isRouletteFinished());
     setButtonState(m_stopButton, hasRun);
     setButtonState(m_saveButton, hasRun);
     setButtonState(m_loadButton, hasSave);
     setButtonState(m_restartButton, hasRun);
-    setButtonState(m_playButton, hasRun);
+    setButtonState(m_playButton, hasTarget);
 }
 
 void RoulettePopup::onSpin(CCObject*) {
@@ -120,9 +171,7 @@ void RoulettePopup::onSpin(CCObject*) {
             return;
         }
 
-        manager->m_targetLabel->setString(
-            fmt::format("#{} {} (ID: {})", picked->position, picked->name, picked->levelID).c_str()
-        );
+        manager->refreshUI();
 
         manager->m_targetLabel->limitLabelWidth(292.f, 0.35f, 0.14f);
         manager->updateButtons();
@@ -140,7 +189,43 @@ void RoulettePopup::onPlay(CCObject*) {
     }
 }
 
-void RoulettePopup::onStop(CCObject*) {}
-void RoulettePopup::onSave(CCObject*) {}
-void RoulettePopup::onLoadSave(CCObject*) {}
-void RoulettePopup::onRestart(CCObject*) {}
+void RoulettePopup::onStop(CCObject*) {
+    Ref<RoulettePopup> self = this;
+    geode::createQuickPopup(
+        "Stop Run", "Stop your current run?", "Cancel", "Stop",
+        [self](FLAlertLayer*, bool btn2) {
+            if (btn2 && self && self->getParent()) {
+                RouletteManager::get()->stopRun();
+                self->refreshUI();
+            }
+        }
+    );
+}
+
+void RoulettePopup::onSave(CCObject*) {
+    RouletteManager::get()->saveManualSnapshot();
+    refreshUI();
+    Notification::create("Saved current run!", NotificationIcon::Success)->show();
+}
+
+void RoulettePopup::onLoadSave(CCObject*) {
+    if (RouletteManager::get()->loadManualSnapshot()) {
+        refreshUI();
+        Notification::create("Loaded saved run!", NotificationIcon::Success)->show();
+    } else {
+        Notification::create("No saved run found.", NotificationIcon::Warning)->show();
+    }
+}
+
+void RoulettePopup::onRestart(CCObject*) {
+    Ref<RoulettePopup> self = this;
+    geode::createQuickPopup(
+        "Restart Run", "Reset your streak?", "Cancel", "Restart",
+        [self](FLAlertLayer*, bool btn2) {
+            if (btn2 && self && self->getParent()) {
+                RouletteManager::get()->restartRun();
+                self->refreshUI();
+            }
+        }
+    );
+}

@@ -5,18 +5,19 @@
 #include <Geode/utils/web.hpp>
 #include <Geode/utils/file.hpp>
 #include <Geode/utils/string.hpp>
-#include <filesystem>
+#include <asp/fs.hpp>
 
 using namespace geode::prelude;
 
 namespace {
-    std::optional<matjson::Value> readCache(const std::filesystem::path& path, int maxAgeSec) {
-        std::error_code ec;
-        if (!std::filesystem::exists(path, ec)) return std::nullopt;
+    std::optional<matjson::Value> readCache(const asp::fs::PathView path, int maxAgeSec) {
+        if (!asp::fs::exists(path)) return std::nullopt;
 
         if (maxAgeSec > 0) {
-            auto mtime = std::filesystem::last_write_time(path, ec);
-            if (!ec && (std::filesystem::file_time_type::clock::now() - mtime) > std::chrono::seconds(maxAgeSec)) {return std::nullopt;} // older than 1h
+            auto meta = asp::fs::metadata(path);
+            if (meta.isOk() && meta.unwrap().modifiedAt && meta.unwrap().modifiedAt->elapsed() > asp::Duration::fromSecs(maxAgeSec)) {
+                return std::nullopt; // older than 1h
+            }
         }
 
         auto par = utils::file::readJson(path);
@@ -32,7 +33,7 @@ DemonApi* DemonApi::get() {
 
 void DemonApi::fetchJson(const std::string& url, const std::string& cacheFile, bool forceRefresh, std::function<void(std::optional<matjson::Value>)> callback) {
     auto* mod = Mod::get();
-    std::filesystem::path cachePath = mod->getSaveDir() / cacheFile;
+    asp::fs::Path cachePath = mod->getSaveDir() / cacheFile;
 
     if (!forceRefresh) {
         if (auto cached = readCache(cachePath, 3600)) {
@@ -47,7 +48,7 @@ void DemonApi::fetchJson(const std::string& url, const std::string& cacheFile, b
     auto response = geode::utils::web::WebRequest()
         .userAgent(userAgent)
         .header("Accept", "application/json")
-        .timeout(std::chrono::seconds(15))
+        .timeout(asp::Duration::fromSecs(15))
         .getSync(url);
 
     std::optional<matjson::Value> result;

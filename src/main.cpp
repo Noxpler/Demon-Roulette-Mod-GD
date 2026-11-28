@@ -2,8 +2,10 @@
 #include <Geode/modify/MenuLayer.hpp>
 #include <Geode/ui/BasedButtonSprite.hpp>
 #include <Geode/modify/PauseLayer.hpp>
+#include <Geode/modify/PlayLayer.hpp>
 
 #include "ui/RoulettePopup.hpp"
+#include "manager/RouletteManager.hpp"
 
 using namespace geode::prelude;
 
@@ -63,7 +65,7 @@ class $modify(MyPauseLayer, PauseLayer) {
         );
         button->setID("pause-menu-button"_spr);
 
-        if (auto* menu = this->getChildByID("right-button-menu")) {
+        if (auto* menu = this->getChildByIDRecursive("right-button-menu")) {
             menu->addChild(button);
             menu->updateLayout();
          } else {
@@ -77,5 +79,28 @@ class $modify(MyPauseLayer, PauseLayer) {
 
     void onOpenMenu(CCObject*) {
         RoulettePopup::create()->show();
+    }
+};
+
+class $modify(MyPlayLayer, PlayLayer) {
+    void reportCurrent() {
+        if (!this->m_level || this->m_isPracticeMode || this->m_isTestMode) return;
+        
+        int id = this->m_level->m_levelID.value();
+        int pct = static_cast<int>(std::clamp(this->getCurrentPercent(), 0.f, 100.f));
+
+        RouletteManager::get()->reportProgress(id, pct);
+    }
+
+    void postUpdate(float dt) { PlayLayer::postUpdate(dt); reportCurrent(); }
+    void destroyPlayer(PlayerObject* p, GameObject* g) { PlayLayer::destroyPlayer(p, g); reportCurrent(); }
+    void onQuit() { reportCurrent(); PlayLayer::onQuit(); }
+
+    void levelComplete() {
+        PlayLayer::levelComplete();
+
+        if (!this->m_level || this ->m_isPracticeMode || this->m_isTestMode) return;
+
+        RouletteManager::get()->reportProgress(this->m_level->m_levelID.value(), 100);
     }
 };

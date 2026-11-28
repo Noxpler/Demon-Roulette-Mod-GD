@@ -15,12 +15,13 @@ protected:
     cocos2d::CCLabelBMFont* m_targetLabel = nullptr;
     cocos2d::CCLabelBMFont* m_progressLabel = nullptr;
 
-    cocos2d::CCLayerColor* m_filterLayer = nullptr;
+    cocos2d::CCLayerColor* m_progressFill = nullptr;
     float m_progressBarWidth = 285.f;
 
     CCMenuItemSpriteExtra* m_playButton = nullptr;
 
     bool init() override;
+    void refreshUI();
     void updateButtons();
 
     void onOpenHistory(cocos2d::CCObject*);

@@ -1,0 +1,15 @@
+#pragma once
+#include "RunData.hpp"
+#include <matjson.hpp>
+
+template <>
+struct matjson::Serialize<DemonEntry> {
+    static geode::Result<DemonEntry> fromJson(const matjson::Value& v);
+    static matjson::Value toJson(const DemonEntry& e);
+};
+
+template <>
+struct matjson::Serialize<RunState> {
+    static geode::Result<RunState> fromJson(const matjson::Value& v);
+    static matjson::Value toJson(const RunState& r);
+};
