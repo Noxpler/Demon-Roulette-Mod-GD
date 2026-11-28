@@ -89,6 +89,7 @@ void LevelOpener::loadLevelsFinished(cocos2d::CCArray* levels, char const*) {
     }
 
     auto* search = GJSearchObject::create(SearchType::Type19, utils::numToString(m_pendingID));
+    openScene(LevelBrowserLayer::scene(search));
 }
 
 void LevelOpener::loadLevelsFailed(char const*) {
