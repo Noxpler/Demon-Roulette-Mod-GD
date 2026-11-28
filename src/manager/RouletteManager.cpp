@@ -5,6 +5,8 @@
 #include <Geode/ui/Notification.hpp>
 #include <algorithm>
 #include "RunSave.hpp"
+#include <Geode/loader/SettingV3.hpp>
+#include <Geode/loader/Mod.hpp>
 
 using namespace geode::prelude;
 
