@@ -1,28 +1,20 @@
 #pragma once
-
-#include <Geode/Geode.hpp>
-#include <filesystem>
+#include <matjson.hpp>
 #include <functional>
 #include <optional>
 #include <string>
 
 class DemonApi {
-public:
-    static DemonApi* get();
+    public:
+        static DemonApi* get();
+        void fetchJson(const std::string& url, const std::string& cacheFile, bool forceRefresh, std::function<void(std::optional<matjson::Value>)> callback);
 
-    void fetch(const std::string& url,
-               const std::string& cacheKey,
-               bool forceRefresh,
-               std::function<void(std::optional<std::string>)> onDone);
-
-    void fetchPaged(const std::string& baseUrl,
-                    int pageSize,
-                    int maxPages,
-                    const std::string& cacheKey,
-                    bool forceRefresh,
-                    std::function<void(std::optional<std::string>)> onDone);
-
-private:
-    DemonApi() = default;
-    ~DemonApi() = default;
+        void fetchPagedJson(
+            const std::string& baseUrl,
+            int pageSize,
+            int maxPages,
+            const std::string& cacheFile,
+            bool forceRefresh,
+            std::function<void(std::optional<matjson::Value>)> callback
+        );
 };

@@ -1,292 +1,269 @@
-#include "manager/RouletteManager.hpp"
-#include "ui/RoulettePopup.hpp"
-
 #include <Geode/Geode.hpp>
 #include <Geode/modify/MenuLayer.hpp>
+#include <Geode/ui/BasedButtonSprite.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
-#include <Geode/ui/BasedButtonSprite.hpp>
-#include <Geode/ui/Notification.hpp>
 #include <Geode/utils/general.hpp>
-
 #include <cmath>
-#include <cstdint>
-#include <string>
+#include <Geode/ui/Notification.hpp>
 
-using namespace cocos2d;
-using namespace geode;
+#include "ui/RoulettePopup.hpp"
+#include "manager/RouletteManager.hpp"
 
-namespace {
+using namespace geode::prelude;
 
-bool hasSpeedhack() {
-    auto* sched = CCDirector::get()->getScheduler();
-    return sched && std::abs(sched->getTimeScale() - 1.0f) > 0.01f;
-}
+// main screen button
+class $modify(MyMenuLayer, MenuLayer) {
+    bool init() {
+        if (!MenuLayer::init()) return false;
 
-CCMenuItemSpriteExtra* makeButton(CCObject* target, SEL_MenuHandler selector, CircleBaseSize size) {
-    auto* sprite = CircleButtonSprite::createWithSpriteFrameName(
-        "diffIcon_06_btn_001.png", 0.9f, CircleBaseColor::DarkPurple, size
-    );
-    auto* btn = CCMenuItemSpriteExtra::create(sprite, target, selector);
-    btn->setID("demon-roulette-button"_spr);
-    return btn;
-}
+        auto* menubutton = CircleButtonSprite::createWithSpriteFrameName(
+            "diffIcon_06_btn_001.png",
+            0.9f,
+            CircleBaseColor::DarkPurple,
+            CircleBaseSize::Medium
+        );
 
-}
+        auto* button = CCMenuItemSpriteExtra::create(
+            menubutton,
+            this,
+            menu_selector(MyMenuLayer::onOpenMenu)
+        );
+        button->setID("open-menu"_spr);
 
-class $modify(RoulettePlayLayer, PlayLayer) {
-    struct Fields {
-        bool m_cheated = false;
-        bool m_warnedCheat = false;
-        uint64_t m_resetGen = 0;
-
-        CCLabelBMFont* m_hudLabel = nullptr;
-        bool m_hudShown = false;
-        bool m_hudCheat = false;
-        int m_hudGoal = -1;
-        int m_hudStreak = -1;
-        float m_hudScale = -1.0f;
-        std::string m_hudCorner;
-    };
-
-    static void onModify(auto& self) {
-        (void)self.setHookPriority("PlayLayer::destroyPlayer", Priority::First - 500);
+        if (auto* menu = this->getChildByID("right-side-menu")) {
+            menu->addChild(button);
+            menu->updateLayout();
+         } else {
+            auto windowSize = CCDirector::get()->getWinSize();
+            auto* fallback = CCMenu::create(); // fallback if you dont got node ids installed (made it not required so yea but recommended to have)
+            fallback->setPosition({windowSize.width - 28.f, windowSize.height / 2.f});
+            fallback->addChild(button);
+            this->addChild(fallback);
+        }
+        return true;
     }
 
-    bool onTargetLevel() const {
-        auto* mgr = RouletteManager::get();
-        return mgr && mgr->hasActiveTarget() && this->m_level &&
-               static_cast<int>(this->m_level->m_levelID.value()) == mgr->getTargetLevelID();
+    void onOpenMenu(CCObject*) {
+        RoulettePopup::create()->show();
+    }
+};
+
+// pause menu button
+class $modify(MyPauseLayer, PauseLayer) {
+    void customSetup() {
+        PauseLayer::customSetup();
+
+        auto* spr = CircleButtonSprite::createWithSpriteFrameName(
+            "diffIcon_06_btn_001.png",
+            0.9f,
+            CircleBaseColor::DarkPurple,
+            CircleBaseSize::Small
+        );
+
+        auto* button = CCMenuItemSpriteExtra::create(
+            spr,
+            this,
+            menu_selector(MyPauseLayer::onOpenMenu)
+        );
+        button->setID("pause-menu-button"_spr);
+
+        if (auto* menu = this->getChildByIDRecursive("right-button-menu")) {
+            menu->addChild(button);
+            menu->updateLayout();
+         } else {
+            auto windowSize = CCDirector::get()->getWinSize();
+            auto* fallback = CCMenu::create(); // fallback if you dont got node ids installed (made it not required so yea but recommended to have)
+            fallback->setPosition({windowSize.width - 28.f, windowSize.height / 2.f});
+            fallback->addChild(button);
+            this->addChild(fallback);
+        }
+    }
+
+    void onOpenMenu(CCObject*) {
+        RoulettePopup::create()->show();
+    }
+};
+
+class $modify(MyPlayLayer, PlayLayer) {
+    struct Fields {
+        CCLabelBMFont* m_hudLabel = nullptr;
+        int m_hudGoal = -1;
+        int m_hudStreak = -1;
+        std::string m_hudCorner;
+        float m_hudScale = -1.f;
+        bool m_cheated = false;
+        CCObject* m_anticheatObj = nullptr;
+        bool m_cheatNotified = false;
+    };
+
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, dontCreateObjects)) return false;
+
+        auto hud = CCLabelBMFont::create("", "bigFont.fnt");
+        hud->setID("goal-hud"_spr);
+        hud->setOpacity(200);
+        hud->setVisible(false);
+        this->addChild(hud, 100);
+        m_fields->m_hudLabel = hud;
+
+        updateHud();
+        return true;
+    }
+
+    std::string getCheatReason() {
+        if (this->m_ignoreDamage) return "Ignore damage";
+
+        auto* sched = CCDirector::get()->getScheduler();
+        if (sched && std::abs(sched->getTimeScale() - 1.f) > 0.01f) {
+            return "Speedhack";
+        }
+
+        if (m_fields->m_cheated) return "Noclip";
+        return "";
     }
 
     void updateHud() {
-        auto* f = m_fields.self();
+        auto* hud = m_fields->m_hudLabel;
+        if (!hud) return;
+
         auto* mgr = RouletteManager::get();
+        auto& target = mgr->getActiveTarget();
+        bool enabled = Mod::get()->getSettingValue<bool>("in-level-hud");
 
-        bool show = onTargetLevel() && mgr->isInLevelHudEnabled() &&
-                    !this->m_isPracticeMode && !this->m_isTestMode &&
-                    this->m_startPosObject == nullptr;
+        std::string cheatReason = getCheatReason();
+        bool cheated = !cheatReason.empty();
 
-        if (!show) {
-            if (f->m_hudLabel && f->m_hudShown) {
-                f->m_hudLabel->setVisible(false);
-                f->m_hudShown = false;
-            }
+        bool onTarget = this->m_level && target && this->m_level->m_levelID.value() == target->levelID;
+        bool hiddenMode = this->m_isPracticeMode || this->m_isTestMode || this->m_startPosObject != nullptr;
+
+        if (!enabled || !onTarget || hiddenMode) {
+            hud->setVisible(false);
             return;
         }
+        hud->setVisible(true);
 
-        if (!f->m_hudLabel) {
-            f->m_hudLabel = CCLabelBMFont::create("", "bigFont.fnt");
-            f->m_hudLabel->setID("demon-roulette-goal-hud"_spr);
-            f->m_hudLabel->setOpacity(175);
-            this->addChild(f->m_hudLabel, 20);
+        std::string corner = Mod::get()->getSettingValue<std::string>("hud-corner");
+        float scale = static_cast<float>(Mod::get()->getSettingValue<double>("hud-scale"));
+
+        // only recalculate layout once corner or scale actually changed
+        if (corner != m_fields->m_hudCorner || std::abs(scale - m_fields->m_hudScale) > 0.001f) {
+            m_fields->m_hudCorner = corner;
+            m_fields->m_hudScale = scale;
+
+            auto safe = utils::getSafeAreaRect();
+            const float padX = 8.f;
+            const float padY = 6.f;
+
+            if (corner == "Top-Right") {
+                hud->setAnchorPoint({1.f, 1.f});
+                hud->setPosition({safe.origin.x + safe.size.width - padX, safe.origin.y + safe.size.height - padY});
+            } else if (corner == "Bottom-Left") {
+                hud->setAnchorPoint({0.f, 0.f});
+                hud->setPosition({safe.origin.x + padX, safe.origin.y + padY});
+            } else if (corner == "Bottom-Right") {
+                hud->setAnchorPoint({1.f, 0.f});
+                hud->setPosition({safe.origin.x + safe.size.width - padX, safe.origin.y + padY});
+            } else {
+                hud->setAnchorPoint({0.f, 1.f});
+                hud->setPosition({safe.origin.x + padX, safe.origin.y + safe.size.height - padY});
+            }
+
+            hud->setScale(scale);
         }
+
+        if (cheated) {
+            if (m_fields->m_hudGoal != -2) {
+                m_fields->m_hudGoal = -2;
+                hud->setColor({255, 85, 85});
+                hud->setString(fmt::format("Cheats: {}", cheatReason).c_str());
+            }
+
+            if (!m_fields->m_cheatNotified) {
+                m_fields->m_cheatNotified = true;
+                Notification::create(
+                    fmt::format("Cheats detected ({})! Roulette progress paused.", cheatReason),
+                    NotificationIcon::Warning
+                )->show();
+            }
+
+            return;
+        }
+        hud->setColor({255, 255, 255});
 
         int goal = mgr->getGoalPercent();
         int streak = mgr->getStreak();
-        bool cheated = f->m_cheated;
-        if (!f->m_hudShown || cheated != f->m_hudCheat ||
-            goal != f->m_hudGoal || streak != f->m_hudStreak) {
-            f->m_hudCheat = cheated;
-            f->m_hudGoal = goal;
-            f->m_hudStreak = streak;
-
-            std::string text = cheated
-                ? "Roulette: Cheats Detected"
-                : fmt::format("Goal: {}% | Streak: {}", goal, streak);
-            f->m_hudLabel->setString(text.c_str());
-            f->m_hudLabel->setColor(cheated ? ccColor3B{255, 110, 110} : ccColor3B{255, 255, 255});
-        }
-
-        const std::string& corner = mgr->getHudCorner();
-        float scale = mgr->getHudScale();
-        if (!f->m_hudShown || corner != f->m_hudCorner || scale != f->m_hudScale) {
-            f->m_hudCorner = corner;
-            f->m_hudScale = scale;
-            auto safe = utils::getSafeAreaRect();
-            if (corner == "Top-Right") {
-                f->m_hudLabel->setAnchorPoint({1.0f, 1.0f});
-                f->m_hudLabel->setPosition({safe.origin.x + safe.size.width - 8.0f, safe.origin.y + safe.size.height - 6.0f});
-            } else if (corner == "Bottom-Left") {
-                f->m_hudLabel->setAnchorPoint({0.0f, 0.0f});
-                f->m_hudLabel->setPosition({safe.origin.x + 8.0f, safe.origin.y + 6.0f});
-            } else if (corner == "Bottom-Right") {
-                f->m_hudLabel->setAnchorPoint({1.0f, 0.0f});
-                f->m_hudLabel->setPosition({safe.origin.x + safe.size.width - 8.0f, safe.origin.y + 6.0f});
-            } else {
-                f->m_hudLabel->setAnchorPoint({0.0f, 1.0f});
-                f->m_hudLabel->setPosition({safe.origin.x + 8.0f, safe.origin.y + safe.size.height - 6.0f});
-            }
-            f->m_hudLabel->setScale(scale);
-        }
-
-        if (!f->m_hudShown) {
-            f->m_hudLabel->setVisible(true);
-            f->m_hudShown = true;
+        if (goal != m_fields->m_hudGoal || streak != m_fields->m_hudStreak) {
+            m_fields->m_hudGoal = goal;
+            m_fields->m_hudStreak = streak;
+            hud->setString(fmt::format("Goal: {}% | Streak: {}", goal, streak).c_str());
         }
     }
 
-    bool checkCheats() {
-        auto* f = m_fields.self();
-        if (!f->m_cheated && (this->m_startPosObject != nullptr || hasSpeedhack())) {
-            f->m_cheated = true;
-        }
-        return f->m_cheated;
-    }
+    void reportCurrent() {
+        if (!this->m_level || isUnfairState()) return;
 
-    void warnCheated() {
-        auto* f = m_fields.self();
-        if (f->m_warnedCheat || !onTargetLevel()) return;
-        f->m_warnedCheat = true;
-        Notification::create("Cheats/Speedhack detected! Run ignored.", NotificationIcon::Warning)->show();
-    }
+        int id = this->m_level->m_levelID.value();
+        int pct = static_cast<int>(std::clamp(this->getCurrentPercent(), 0.f, 100.f));
 
-    void pushPercent(bool saveNow) {
-        if (!onTargetLevel()) return;
-        if (this->m_isPracticeMode || this->m_isTestMode || this->m_startPosObject != nullptr) return;
-        if (checkCheats()) return;
-
-        auto* mgr = RouletteManager::get();
-        int prevGoal = mgr->getGoalPercent();
-        int pct = static_cast<int>(this->getCurrentPercent());
-        if (mgr->updatePercent(pct, saveNow)) {
-            std::string msg = mgr->isRouletteFinished()
-                ? fmt::format("100% Roulette Done! Streak: {}", mgr->getStreak())
-                : fmt::format("Reached {}%! Next: {}% (Streak {})", prevGoal, mgr->getGoalPercent(), mgr->getStreak());
-            Notification::create(msg, NotificationIcon::Success, NOTIFICATION_LONG_TIME)->show();
-        }
-    }
-
-    void resetLevel() {
-        PlayLayer::resetLevel();
-        auto* f = m_fields.self();
-        f->m_resetGen++;
-        f->m_cheated = (this->m_startPosObject != nullptr);
-        f->m_warnedCheat = false;
-        updateHud();
+        RouletteManager::get()->reportProgress(id, pct);
     }
 
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
-        bool alive = !this->m_isPracticeMode && !this->m_isTestMode &&
-                     !this->m_hasCompletedLevel &&
-                     this->m_player1 && !this->m_player1->m_isDead;
-        if (alive && !m_fields->m_cheated && checkCheats()) {
-            warnCheated();
-            updateHud();
-            return;
-        }
-        pushPercent(false);
+        reportCurrent();
         updateHud();
     }
 
-    void destroyPlayer(PlayerObject* player, GameObject* object) {
-        uint64_t genBefore = m_fields->m_resetGen;
-        bool anyDead =
-            (this->m_player1 && this->m_player1->m_isDead) ||
-            (this->m_player2 && this->m_player2->m_isDead);
-        bool wasDead = (player && player->m_isDead);
-        PlayLayer::destroyPlayer(player, object);
-
-        if (m_fields->m_resetGen != genBefore) {
-            return;
+    void destroyPlayer(PlayerObject* player, GameObject* obj) {
+        if (!m_fields->m_anticheatObj) {
+            m_fields->m_anticheatObj = obj;
         }
 
-        if (!this->m_isPracticeMode && !this->m_isTestMode && !this->m_hasCompletedLevel &&
-            !anyDead && player && !wasDead && !player->m_isDead &&
-            (player == this->m_player1 || player == this->m_player2) &&
-            object != nullptr && object != this->m_anticheatSpike) {
+        bool wasDead = player && player->m_isDead;
+        PlayLayer::destroyPlayer(player, obj);
+
+        if (
+            this->m_started &&
+            player == this->m_player1 &&
+            !wasDead &&
+            !player->m_isDead &&
+            obj != this->m_anticheatSpike &&
+            obj != m_fields->m_anticheatObj &&
+            !m_levelEndAnimationStarted
+        ){
             m_fields->m_cheated = true;
-            warnCheated();
-            return;
         }
-        pushPercent(true);
+
+        reportCurrent();
     }
 
     void onQuit() {
-        if (!this->m_isPracticeMode && !this->m_isTestMode &&
-            this->m_player1 && !this->m_player1->m_isDead) {
-            pushPercent(true);
-        } else {
-            RouletteManager::get()->flushSave();
-        }
+        reportCurrent();
         PlayLayer::onQuit();
     }
 
     void levelComplete() {
         PlayLayer::levelComplete();
-        if (!onTargetLevel()) return;
-
-        if (this->m_isPracticeMode) {
-            Notification::create("Practice mode doesn't count!", NotificationIcon::Warning)->show();
-            return;
-        }
-        if (this->m_isTestMode || this->getCurrentPercent() < 100.0f) return;
-        if (this->m_player1 && this->m_player1->m_isDead) return;
-        if (this->m_level->m_twoPlayerMode && this->m_player2 && this->m_player2->m_isDead) return;
-
-        if (checkCheats()) {
-            warnCheated();
-            return;
-        }
-
-        auto* mgr = RouletteManager::get();
-        mgr->completeTarget();
-
-        std::string msg = mgr->isRouletteFinished()
-            ? fmt::format("100% Roulette Done! Streak: {}", mgr->getStreak())
-            : fmt::format("Demon Complete! Streak: {}", mgr->getStreak());
-        Notification::create(msg, NotificationIcon::Success, NOTIFICATION_LONG_TIME)->show();
-    }
-};
-
-class $modify(RouletteMenuLayer, MenuLayer) {
-    bool init() {
-        if (!MenuLayer::init()) return false;
-
-        auto* rightMenu = this->getChildByID("right-side-menu");
-        if (!rightMenu) {
-            rightMenu = CCMenu::create();
-            rightMenu->setPosition({CCDirector::get()->getWinSize().width - 30.0f, CCDirector::get()->getWinSize().height / 2.0f});
-            this->addChild(rightMenu);
-        }
-
-        rightMenu->addChild(makeButton(this, menu_selector(RouletteMenuLayer::onDemonRoulette), CircleBaseSize::Medium));
-        rightMenu->updateLayout();
-        return true;
+        if (!this->m_level || isUnfairState()) return;
+        RouletteManager::get()->reportProgress(this->m_level->m_levelID.value(), 100);
+        updateHud();
     }
 
-    void onDemonRoulette(CCObject*) {
-        RoulettePopup::create()->show();
-    }
-};
-
-class $modify(RoulettePauseLayer, PauseLayer) {
-    void customSetup() {
-        PauseLayer::customSetup();
-
-        auto* btn = makeButton(this, menu_selector(RoulettePauseLayer::onDemonRoulette), CircleBaseSize::Small);
-        auto* targetMenu = this->getChildByID("right-button-menu");
-        if (!targetMenu) targetMenu = this->getChildByID("left-button-menu");
-
-        if (targetMenu) {
-            targetMenu->addChild(btn);
-            targetMenu->updateLayout();
-        } else {
-            auto win = CCDirector::get()->getWinSize();
-            auto* menu = CCMenu::create();
-            menu->setID("demon-roulette-pause-menu"_spr);
-            menu->setPosition(CCPointZero);
-            btn->setPosition({win.width - 36.0f, 45.0f});
-            menu->addChild(btn);
-            this->addChild(menu, 10);
-        }
+    static void onModify(auto& self) {
+        (void)self.setHookPriority("PlayLayer::destroyPlayer", Priority::First);
     }
 
-    void onDemonRoulette(CCObject*) {
-        if (auto* pl = static_cast<RoulettePlayLayer*>(PlayLayer::get())) {
-            pl->pushPercent(true);
-        }
-        RoulettePopup::create()->show();
+    bool isUnfairState() {
+        return this->m_isPracticeMode
+            || this->m_isTestMode
+            || this->m_startPosObject != nullptr
+            || !getCheatReason().empty();
+    }
+
+    void resetLevel() {
+        m_fields->m_cheated = false;
+        m_fields->m_cheatNotified = false;
+        PlayLayer::resetLevel();
     }
 };

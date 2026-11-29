@@ -1,3 +1,5 @@
 build/
 *.geode
 .DS_Store
+build-clangd/
+.vscode/

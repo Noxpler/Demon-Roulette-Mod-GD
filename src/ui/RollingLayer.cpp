@@ -1,31 +1,58 @@
 #include "RollingLayer.hpp"
-#include "../manager/RouletteManager.hpp"
-
-#include <Geode/Geode.hpp>
-#include <Geode/binding/FMODAudioEngine.hpp>
-#include <Geode/binding/FMODSound.hpp>
-#include <Geode/fmod/fmod.hpp>
 #include <Geode/ui/NineSlice.hpp>
+#include <optional>
 #include <algorithm>
 #include <cmath>
+#include <Geode/binding/FMODAudioEngine.hpp>
+#include <Geode/binding/FMODSound.hpp>
+#include <Geode/binding/PlayLayer.hpp>
+#include <Geode/loader/Mod.hpp>
+#include <Geode/fmod/fmod.hpp>
 
-using namespace cocos2d;
-using namespace geode;
+using namespace geode::prelude;
 
 namespace {
+    constexpr float CARD_WIDTH = 128.f;
+    constexpr float CARD_HEIGHT = 56.f;
+    constexpr float CARD_GAP = 8.f;
+    constexpr float CARD_STEP = CARD_WIDTH + CARD_GAP;
 
-void playSfx(const char* file, float pitch, float volumeScale) {
-    if (!RouletteManager::get()->isWheelSfxEnabled()) return;
-    FMODAudioEngine* engine = FMODAudioEngine::sharedEngine();
-    if (!engine) return;
+    CCNode* makeCard(const std::optional<DemonEntry>& entry, bool highlight) {
+        auto* card = NineSlice::create("square02b_001.png");
+        card->setContentSize({CARD_WIDTH, CARD_HEIGHT});
+        card->setColor(highlight ? ccColor3B{36, 48, 78} : ccColor3B{24, 30, 50});
+        card->setOpacity(highlight ? 245 : 210);
 
-    if (PlayLayer::get() && engine->m_system) {
-        float sfxVol = engine->m_sfxVolume;
-        if (sfxVol <= 0.001f) return;
-        if (FMODSound* sound = engine->preloadEffect(file); sound && sound->m_sound) {
-            FMOD::Channel* ch = nullptr;
-            if (engine->m_system->playSound(sound->m_sound, nullptr, true, &ch) == FMOD_OK && ch) {
-                ch->setVolume(sfxVol * volumeScale);
+        auto* title = CCLabelBMFont::create(
+            entry ? entry->name.c_str() : "???",
+            "bigFont.fnt"
+        );
+        title->setPosition({CARD_WIDTH / 2.f, 36.f});
+        title->limitLabelWidth(CARD_WIDTH - 14.f, 0.34f, 0.14f);
+        card->addChild(title);
+
+        auto* sub = CCLabelBMFont::create(
+            entry ? fmt::format("#{}", entry->position).c_str() : "Ready",
+            "goldFont.fnt"
+        );
+        sub->setPosition({CARD_WIDTH / 2.f, 16.f});
+        sub->setScale(0.45f);
+        card->addChild(sub);
+
+        return card;
+    }
+
+    void playSfx(const char* file, float pitch, float vol) {
+        if (!Mod::get()->getSettingValue<bool>("wheel-sfx")) return;
+        auto* engine = FMODAudioEngine::sharedEngine();
+        if (!engine) return;
+
+        if (PlayLayer::get() && engine->m_system) {
+            if (auto* snd = engine->preloadEffect(file); snd && snd->m_sound) {
+                FMOD::Channel* ch = nullptr;
+                if (engine->m_system->playSound(snd->m_sound, nullptr, true, &ch) == FMOD_OK && ch) {
+
+                ch->setVolume(engine->m_sfxVolume * vol);
                 ch->setPitch(pitch);
                 ch->setPaused(false);
                 return;
@@ -33,224 +60,115 @@ void playSfx(const char* file, float pitch, float volumeScale) {
         }
     }
 
-    engine->playEffect(file, pitch, 0.0f, volumeScale);
-}
-
+    engine->playEffect(file, pitch, 0.f, vol);
+    }
 }
 
 RollingLayer* RollingLayer::create(CCSize size) {
-    auto* layer = new RollingLayer();
-    if (layer && layer->init(size)) {
-        layer->autorelease();
-        return layer;
+    auto* ret = new RollingLayer();
+    if (ret && ret->init(size)) {
+        ret->autorelease();
+        return ret;
     }
-    delete layer;
+
+    delete ret;
     return nullptr;
 }
 
 bool RollingLayer::init(CCSize size) {
     if (!CCLayer::init()) return false;
-
-    m_size = size;
     setContentSize(size);
 
-    CCDrawNode* stencil = CCDrawNode::create();
-    CCPoint rect[4] = {
-        {0.f, 0.f},
-        {size.width, 0.f},
-        {size.width, size.height},
-        {0.f, size.height}
-    };
+    auto* stencil = CCDrawNode::create();
+    CCPoint rect[4] = {{0.f, 0.f}, {size.width, 0.f}, {size.width, size.height}, {0.f, size.height}};
     stencil->drawPolygon(rect, 4, {1, 1, 1, 1}, 0, {0, 0, 0, 0});
 
     m_clipper = CCClippingNode::create(stencil);
     m_clipper->setContentSize(size);
-    m_clipper->setPosition({0.f, 0.f});
     addChild(m_clipper);
 
     m_container = CCNode::create();
-    m_clipper->addChild(m_container);
     m_container->setPosition({size.width / 2.f, size.height / 2.f});
+    m_clipper->addChild(m_container);
+
     return true;
 }
 
-void RollingLayer::showIdle(const std::optional<DemonEntry>& activeTarget, const std::string& modeName) {
-    if (m_landed && activeTarget.has_value() && m_landedID == activeTarget->levelID) {
-        return;
-    }
-
-    unscheduleUpdate();
-    m_animating = false;
-    m_landed = false;
-    m_landedID = 0;
-    m_onDone = nullptr;
-    m_container->stopAllActions();
-    m_container->setScale(1.0f);
+void RollingLayer::showIdle(const std::optional<DemonEntry>& target, const std::optional<DemonEntry>& left, const std::optional<DemonEntry>& right) {
+    if (m_animating) return;
     m_container->removeAllChildren();
+    m_container->setPosition({getContentSize().width /2.f, getContentSize().height / 2.f});
 
-    RouletteManager* mgr = RouletteManager::get();
-    if (activeTarget.has_value()) {
-        DemonEntry leftEntry;
-        DemonEntry rightEntry;
-        if (!mgr->getNeighbors(activeTarget->levelID, leftEntry, rightEntry)) {
-            const auto& entries = mgr->getEntries();
-            if (!entries.empty()) {
-                size_t n = entries.size();
-                size_t seed = static_cast<size_t>(std::max(1, activeTarget->levelID));
-                leftEntry = entries[seed % n];
-                rightEntry = entries[(seed * 7 + 3) % n];
-            } else {
-                leftEntry.name = modeName;
-                leftEntry.source = activeTarget->source;
-                rightEntry.name = modeName;
-                rightEntry.source = activeTarget->source;
-            }
-        }
-
-        DemonEntry preview[3] = { leftEntry, *activeTarget, rightEntry };
-        for (size_t i = 0; i < 3; ++i) {
-            bool isSide = (i != 1);
-            CCNode* card = makeCard(preview[i], isSide);
-            card->setPosition({(static_cast<float>(i) - 1.0f) * STRIDE, 0.f});
-            if (isSide) card->setScale(0.92f);
-            m_container->addChild(card);
-        }
-        m_container->setPosition({m_size.width / 2.f, m_size.height / 2.f});
-        return;
-    }
-
-    std::string centerPrompt = (mgr->getStreak() > 0 && !mgr->isRouletteFinished())
-        ? "Press Next!"
-        : "Press Start!";
     for (int i = -1; i <= 1; ++i) {
-        DemonEntry dummy;
-        dummy.name = (i == 0) ? centerPrompt : modeName;
-        dummy.source = modeName;
-        CCNode* card = makeCard(dummy, i != 0);
-        card->setPosition({static_cast<float>(i) * STRIDE, 0.f});
-        if (i != 0) card->setScale(0.92f);
+        std::optional<DemonEntry> cardEntry = (i == 0) ? target : (i < 0 ? left : right);
+        auto* card = makeCard(cardEntry, i == 0 && target.has_value());
+        card->setPosition({i * CARD_STEP, 0.f});
         m_container->addChild(card);
     }
-    m_container->setPosition({m_size.width / 2.f, m_size.height / 2.f});
 }
 
-void RollingLayer::buildReel(const std::vector<DemonEntry>& items, size_t centerIndex) {
-    m_container->stopAllActions();
-    m_container->setScale(1.0f);
+void RollingLayer::spin(const std::vector<DemonEntry>& cards, std::function<void()> onDone) {
+    unscheduleUpdate();
     m_container->removeAllChildren();
+    m_winnerCard = nullptr;
+    m_onDone = std::move(onDone);
 
-    for (size_t i = 0; i < items.size(); ++i) {
-        CCNode* card = makeCard(items[i], false);
-        card->setPosition({static_cast<float>(i) * STRIDE, 0.f});
+    const float centerX = getContentSize().width / 2.f;
+    const float centerY = getContentSize().height / 2.f;
+
+    for (size_t i = 0; i < cards.size(); ++i) {
+        bool isWinner = (i == 28);
+        auto* card = makeCard(cards[i], isWinner);
+        card->setPosition({static_cast<float>(i) * CARD_STEP, 0.f});
         m_container->addChild(card);
+        if (isWinner) m_winnerCard = card;
     }
 
-    m_container->setPosition({m_size.width / 2.f - static_cast<float>(centerIndex) * STRIDE, m_size.height / 2.f});
-}
+    m_startX = centerX - 1.f * CARD_STEP;
+    m_targetX = centerX - 28.f * CARD_STEP;
+    m_container->setPosition({m_startX, centerY});
 
-void RollingLayer::spin(const DemonEntry& chosen,
-                        float duration,
-                        std::function<void()> onDone) {
-    constexpr size_t TOTAL_CARDS = 34;
-    constexpr size_t START_CARD = 2;
-    constexpr size_t TARGET_CARD = 28;
+    m_lastTickIdx = static_cast<int>(std::round((centerX - m_startX) / CARD_STEP));
 
-    RouletteManager* mgr = RouletteManager::get();
-    std::vector<DemonEntry> reel = mgr->makeReel(chosen, TOTAL_CARDS);
-    reel[TARGET_CARD] = chosen;
-
-    mgr->setNeighbors(chosen.levelID, reel[TARGET_CARD - 1], reel[TARGET_CARD + 1]);
-    buildReel(reel, START_CARD);
-
+    m_elapsed = 0.f;
     m_animating = true;
-    m_landed = false;
-    m_landedID = chosen.levelID;
-    m_duration = std::max(0.5f, duration);
-    m_elapsed = 0.0f;
-    m_startX = m_container->getPositionX();
-    m_targetX = m_size.width / 2.f - static_cast<float>(TARGET_CARD) * STRIDE;
-    m_lastCardIndex = -1;
-    m_onDone = std::move(onDone);
     scheduleUpdate();
-}
-
-CCNode* RollingLayer::makeCard(const DemonEntry& entry, bool placeholder) {
-    CCNode* card = CCNode::create();
-    card->setContentSize({CARD_WIDTH, CARD_HEIGHT});
-
-    bool isAredl = (entry.source == "AREDL");
-    ccColor3B accent = isAredl ? ccColor3B{235, 95, 85} : ccColor3B{85, 195, 255};
-    ccColor3B bgColor = placeholder ? ccColor3B{24, 28, 42} : ccColor3B{32, 38, 58};
-
-    NineSlice* frame = NineSlice::create("square02b_001.png");
-    frame->setContentSize({CARD_WIDTH, CARD_HEIGHT});
-    frame->setColor(accent);
-    frame->setOpacity(placeholder ? 110 : 210);
-    card->addChild(frame);
-
-    NineSlice* inner = NineSlice::create("square02b_001.png");
-    inner->setContentSize({CARD_WIDTH - 4.f, CARD_HEIGHT - 4.f});
-    inner->setColor(bgColor);
-    inner->setOpacity(placeholder ? 185 : 245);
-    card->addChild(inner);
-
-    CCLabelBMFont* name = CCLabelBMFont::create(entry.name.c_str(), "bigFont.fnt");
-    name->limitLabelWidth(CARD_WIDTH - 14.f, 0.38f, 0.14f);
-    name->setPosition({0.f, 9.f});
-    if (placeholder) name->setOpacity(150);
-    card->addChild(name);
-
-    std::string subText = entry.position > 0
-        ? fmt::format("#{}  |  {}", entry.position, entry.source)
-        : entry.source;
-    CCLabelBMFont* pos = CCLabelBMFont::create(subText.c_str(), "goldFont.fnt");
-    pos->limitLabelWidth(CARD_WIDTH - 16.f, 0.42f, 0.18f);
-    pos->setPosition({0.f, -10.f});
-    if (placeholder) pos->setOpacity(150);
-    card->addChild(pos);
-
-    return card;
 }
 
 void RollingLayer::update(float dt) {
     if (!m_animating) return;
 
     m_elapsed += dt;
-    float t = std::min(1.0f, m_elapsed / m_duration);
-    float eased = 1.0f - std::pow(1.0f - t, 4.0f);
+    float t = std::min(1.f, m_elapsed / m_duration);
+    float eased = 1.f - std::pow(1.f - t, 4.f);
 
-    float newX = m_startX + (m_targetX - m_startX) * eased;
-    m_container->setPositionX(newX);
+    float posX = m_startX + (m_targetX - m_startX) * eased;
+    m_container->setPositionX(posX);
 
-    int cardIndex = static_cast<int>(std::abs(newX - m_startX) / STRIDE + 0.5f);
-    if (cardIndex != m_lastCardIndex) {
-        playTickSfx();
-        m_lastCardIndex = cardIndex;
+    const float centerX = getContentSize().width / 2.f;
+    int currentIdx = static_cast<int>(std::round((centerX - posX) / CARD_STEP));
+    if (currentIdx != m_lastTickIdx) {
+        m_lastTickIdx = currentIdx;
+        // @geode-ignore(unknown-resource)
+        playSfx("counter003.ogg", 1.15f, 0.55f);
     }
 
-    if (t >= 1.0f) {
+    if (t >= 1.f) {
         m_animating = false;
-        m_landed = true;
         unscheduleUpdate();
-        m_container->setPositionX(m_targetX);
-        playLandSfx();
-        m_container->runAction(CCSequence::create(
-            CCScaleTo::create(0.06f, 1.04f),
-            CCScaleTo::create(0.06f, 1.0f),
-            nullptr
-        ));
-        if (m_onDone) {
-            auto cb = std::move(m_onDone);
-            m_onDone = nullptr;
-            cb();
+        // @geode-ignore(unknown-resource)
+        playSfx("crystal01.ogg", 1.0f, 0.70f);
+
+        if (m_winnerCard) {
+            m_winnerCard->runAction(CCSequence::create(
+                CCScaleTo::create(0.10f, 1.08f),
+                CCScaleTo::create(0.12f, 1.00f),
+                nullptr
+            ));
         }
+
+        auto cb = std::move(m_onDone);
+        m_onDone = nullptr;
+        if (cb) cb();
     }
-}
-
-void RollingLayer::playTickSfx() {
-    playSfx("counter003.ogg", 1.15f, 0.55f);
-}
-
-void RollingLayer::playLandSfx() {
-    playSfx("crystal01.ogg", 1.0f, 0.75f);
 }

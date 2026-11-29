@@ -1,3 +1,12 @@
+# v1.3.0 - REWRITE!!
+- FULLY rewritten the code from scratch.
+- This means bigger optimization, performance + backend optimization too.
+- Updated for **Geode `v6.0.0`** and **Geometry Dash `2.2091`** (`asp::fs` file handling, `geode::Popup` updates, and 5-platform Docker CI builds).
+- Split the codebase into clean, focused modules (`DemonApi`, `LevelOpener`, `RouletteManager`, `RunData`, `RunSave`, `RollingLayer`, and `RoulettePopup`).
+- Replaced raw threads with `geode::async::runtime().spawnBlocking` + `queueInMainThread`, shared 1-hour local JSON caching with offline fallback for both AREDL and paginated Pointercrate fetches.
+- Optimized wheel and HUD performance: lists sort once on download instead of every spin, `RollingLayer::update` only schedules while spinning, and the in-level Goal HUD caches state so it doesn't rebuild text or layout every frame.
+- Added `matjson::Serialize` persistence for active runs, manual Save/Load snapshots, deterministic `Run Seed` rolls, live `SettingChangedEventV3` updates, pause-safe FMOD wheel SFX + neighbor card memory, Run History + 25-run Archive (`MDPopup`) with Copy Stats, and `Priority::First` fair-play checks.
+
 # v1.3.0
 - Split networking, level navigation, run models, and save serialization into separate modules (`DemonApi`, `LevelOpener`, `RunData`, `RunSave`).
 - Replaced raw `std::thread` downloads with Geode `async::runtime().spawnBlocking` and shared cache helpers.

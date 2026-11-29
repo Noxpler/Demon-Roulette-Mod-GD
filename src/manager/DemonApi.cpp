@@ -1,98 +1,30 @@
 #include "DemonApi.hpp"
-
+#include <Geode/loader/Loader.hpp>
 #include <Geode/loader/Mod.hpp>
 #include <Geode/utils/async.hpp>
-#include <Geode/utils/file.hpp>
 #include <Geode/utils/web.hpp>
-#include <matjson.hpp>
-
-#include <chrono>
+#include <Geode/utils/file.hpp>
+#include <Geode/utils/string.hpp>
+#include <asp/fs.hpp>
 #include <vector>
 
-using namespace geode;
+using namespace geode::prelude;
 
 namespace {
+    std::optional<matjson::Value> readCache(const asp::fs::PathView path, int maxAgeSec) {
+        if (!asp::fs::exists(path)) return std::nullopt;
 
-constexpr int CACHE_TTL_SEC = 3600;
-constexpr int TIMEOUT_SEC = 15;
-
-bool hasArrayItems(const std::string& body) {
-    auto first = body.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos || body[first] != '[') return false;
-    auto second = body.find_first_not_of(" \t\r\n", first + 1);
-    return second != std::string::npos && body[second] != ']';
-}
-
-std::optional<std::string> readCache(const std::filesystem::path& path, int ttlSeconds) {
-    std::error_code ec;
-    if (!std::filesystem::exists(path, ec)) return std::nullopt;
-
-    if (ttlSeconds > 0) {
-        auto writeTime = std::filesystem::last_write_time(path, ec);
-        if (!ec && (std::filesystem::file_time_type::clock::now() - writeTime) > std::chrono::seconds(ttlSeconds)) {
-            return std::nullopt;
+        if (maxAgeSec > 0) {
+            auto meta = asp::fs::metadata(path);
+            if (meta.isOk() && meta.unwrap().modifiedAt && meta.unwrap().modifiedAt->elapsed() > asp::Duration::fromSecs(maxAgeSec)) {
+                return std::nullopt; // older than 1h
+            }
         }
-    }
 
-    auto body = utils::file::readString(path).ok();
-    if (body && hasArrayItems(*body)) {
-        return body;
-    }
-    return std::nullopt;
-}
-
-void writeCache(const std::filesystem::path& path, const std::string& body) {
-    if (hasArrayItems(body)) {
-        (void)utils::file::writeString(path, body);
-    }
-}
-
-bool prepareRequest(const std::string& cacheKey,
-                    bool forceRefresh,
-                    const std::function<void(std::optional<std::string>)>& onDone,
-                    std::filesystem::path& outCachePath,
-                    std::string& outUserAgent) {
-    auto* mod = Mod::get();
-    outCachePath = mod->getSaveDir() / cacheKey;
-    if (!forceRefresh) {
-        if (auto cached = readCache(outCachePath, CACHE_TTL_SEC)) {
-            if (onDone) onDone(std::move(*cached));
-            return false;
-        }
-    }
-    outUserAgent = fmt::format("DemonRoulette-Geode/{}", mod->getVersion().toNonVString());
-    return true;
-}
-
-std::optional<std::string> httpGet(const std::string& url, const std::string& userAgent) {
-    auto res = utils::web::WebRequest()
-        .userAgent(userAgent)
-        .header("Accept", "application/json")
-        .timeout(std::chrono::seconds(TIMEOUT_SEC))
-        .getSync(url);
-
-    if (!res.ok()) {
-        log::warn("HTTP GET failed for {} (code={}): {}", url, res.code(), res.errorMessage());
+        auto par = utils::file::readJson(path);
+            if (par.isOk() && par.unwrap().isArray()) {return par.unwrap();}
         return std::nullopt;
     }
-
-    return res.string().ok();
-}
-
-void finishResponse(const std::filesystem::path& cachePath,
-                    std::optional<std::string> body,
-                    std::function<void(std::optional<std::string>)> onDone) {
-    if (body && hasArrayItems(*body)) {
-        writeCache(cachePath, *body);
-    } else {
-        body = readCache(cachePath, 0);
-    }
-
-    queueInMainThread([onDone = std::move(onDone), body = std::move(body)]() mutable {
-        if (onDone) onDone(std::move(body));
-    });
-}
-
 }
 
 DemonApi* DemonApi::get() {
@@ -100,68 +32,122 @@ DemonApi* DemonApi::get() {
     return &instance;
 }
 
-void DemonApi::fetch(const std::string& url,
-                     const std::string& cacheKey,
-                     bool forceRefresh,
-                     std::function<void(std::optional<std::string>)> onDone) {
-    std::filesystem::path cachePath;
-    std::string userAgent;
-    if (!prepareRequest(cacheKey, forceRefresh, onDone, cachePath, userAgent)) {
-        return;
+void DemonApi::fetchJson(const std::string& url, const std::string& cacheFile, bool forceRefresh, std::function<void(std::optional<matjson::Value>)> callback) {
+    auto* mod = Mod::get();
+    asp::fs::Path cachePath = mod->getSaveDir() / cacheFile;
+
+    if (!forceRefresh) {
+        if (auto cached = readCache(cachePath, 3600)) {
+            if (callback) callback(std::move(*cached));
+            return;
+        }
     }
 
-    async::runtime().spawnBlocking<void>([url, userAgent, cachePath, onDone = std::move(onDone)]() mutable {
-        auto body = httpGet(url, userAgent);
-        finishResponse(cachePath, std::move(body), std::move(onDone));
+    std::string userAgent = fmt::format("Demon Roulette/{}", Mod::get()->getVersion().toNonVString());
+
+    geode::async::runtime().spawnBlocking<void>([url, cachePath, userAgent, callback = std::move(callback)]() mutable {
+    auto response = geode::utils::web::WebRequest()
+        .userAgent(userAgent)
+        .header("Accept", "application/json")
+        .timeout(asp::Duration::fromSecs(15))
+        .getSync(url);
+
+    std::optional<matjson::Value> result;
+    if (response.ok()) {
+        if (auto json = response.json(); json.isOk() && json.unwrap().isArray()) {
+            result = json.unwrap();
+            (void)utils::file::writeStringSafe(cachePath, result->dump(matjson::NO_INDENTATION));
+        }
+    } else {
+        log::warn("HTTP {} failed: {}", response.code(), response.errorMessage());
+    }
+
+    if (!result) {
+        result = readCache(cachePath, 0);
+    }
+
+    geode::queueInMainThread([callback = std::move(callback), result = std::move(result)]() mutable {
+        if (callback) callback(std::move(result));
+    });
+    
     });
 }
 
-void DemonApi::fetchPaged(const std::string& baseUrl,
-                          int pageSize,
-                          int maxPages,
-                          const std::string& cacheKey,
-                          bool forceRefresh,
-                          std::function<void(std::optional<std::string>)> onDone) {
-    std::filesystem::path cachePath;
-    std::string userAgent;
-    if (!prepareRequest(cacheKey, forceRefresh, onDone, cachePath, userAgent)) {
-        return;
+void DemonApi::fetchPagedJson(
+    const std::string& baseUrl,
+    int pageSize,
+    int maxPages,
+    const std::string& cacheFile,
+    bool forceRefresh,
+    std::function<void(std::optional<matjson::Value>)> callback
+) {
+    auto* mod = Mod::get();
+    asp::fs::Path cachePath = mod->getSaveDir() / cacheFile;
+
+    if (!forceRefresh) {
+        if (auto cached = readCache(cachePath, 3600)) {
+            if (callback) callback(std::move(*cached));
+            return;
+        }
     }
 
-    async::runtime().spawnBlocking<void>([baseUrl, userAgent, pageSize, maxPages, cachePath, onDone = std::move(onDone)]() mutable {
+    std::string userAgent = fmt::format("Demon Roulette/{}", mod->getVersion().toNonVString());
+
+    geode::async::runtime().spawnBlocking<void>([baseUrl, pageSize, maxPages, cachePath, userAgent, callback = std::move(callback)]() mutable {
         std::vector<matjson::Value> all;
         int after = 0;
+        bool failed = false;
 
         for (int page = 0; page < maxPages; ++page) {
-            char sep = (baseUrl.find('?') == std::string::npos) ? '?' : '&';
-            std::string pageUrl = fmt::format("{}{}limit={}&after={}", baseUrl, sep, pageSize, after);
+            std::string pageUrl = fmt::format("{}?limit={}&after={}", baseUrl, pageSize, after);
+            auto response = geode::utils::web::WebRequest()
+                .userAgent(userAgent)
+                .header("Accept", "application/json")
+                .timeout(asp::Duration::fromSecs(15))
+                .getSync(pageUrl);
 
-            auto body = httpGet(pageUrl, userAgent);
-            if (!body) break;
-
-            auto parsed = matjson::parse(*body).ok();
-            if (!parsed) break;
-
-            auto arrRes = parsed->asArray();
-            if (!arrRes.isOk() || (*arrRes).empty()) break;
-
-            int lastPos = after;
-            for (const auto& item : *arrRes) {
-                all.push_back(item);
-                int pos = item["position"].as<int>().unwrapOr(0);
-                if (pos > lastPos) lastPos = pos;
-            }
-
-            if (static_cast<int>((*arrRes).size()) < pageSize || lastPos <= after) {
+            if (!response.ok()) {
+                log::warn("HTTP {} failed on {}: {}", response.code(), pageUrl, response.errorMessage());
+                failed = true;
                 break;
             }
-            after = lastPos;
+
+            auto json = response.json();
+            if (json.isErr()) {
+                failed = true;
+                break;
+            }
+
+            auto arrRes = json.unwrap().asArray();
+            if (arrRes.isErr()) {
+                failed = true;
+                break;
+            }
+
+            const auto& arr = arrRes.unwrap();
+            int maxPos = after;
+            for (const auto& item : arr) {
+                int pos = item["position"].as<int>().unwrapOr(0);
+                if (pos > maxPos) maxPos = pos;
+                all.push_back(item);
+            }
+
+            if (static_cast<int>(arr.size()) < pageSize || maxPos <= after) {
+                break;
+            }
+            after = maxPos;
         }
 
-        std::optional<std::string> finalStr;
-        if (!all.empty()) {
-            finalStr = matjson::Value(all).dump(matjson::NO_INDENTATION);
+        std::optional<matjson::Value> result;
+        if (!failed && !all.empty()) {
+            result = matjson::Value(all);
+            (void)utils::file::writeStringSafe(cachePath, result->dump(matjson::NO_INDENTATION));
+        } else {
+            result = readCache(cachePath, 0); // fallback to older cache if a page failed
         }
-        finishResponse(cachePath, std::move(finalStr), std::move(onDone));
+
+        geode::queueInMainThread([callback = std::move(callback), result = std::move(result)]() mutable {
+            if (callback) callback(std::move(result));
+        });
     });
 }
