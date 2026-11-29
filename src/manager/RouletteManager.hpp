@@ -33,6 +33,12 @@ class RouletteManager {
         const std::string& getSource() const { return m_source; }
         bool isStrictMode() const { return m_strictMode; }
 
+        std::vector<DemonEntry> buildSpinCards(const DemonEntry& winner) const;
+
+        void setWheelNeighbors(std::optional<DemonEntry> left, std::optional<DemonEntry> right);
+        const std::optional<DemonEntry>& getLeftCard() const { return m_leftCard; }
+        const std::optional<DemonEntry>& getRightCard() const { return m_rightCard; }
+
     private:
         RouletteManager();
         ~RouletteManager();
@@ -49,6 +55,9 @@ class RouletteManager {
         bool m_isFetching = false;
 
         bool inPool(const DemonEntry& e, GameLevelManager* glm) const;
+
+        std::optional<DemonEntry> m_leftCard;
+        std::optional<DemonEntry> m_rightCard;
 
         int m_rangeStart = 1;
         int m_rangeEnd = 150;

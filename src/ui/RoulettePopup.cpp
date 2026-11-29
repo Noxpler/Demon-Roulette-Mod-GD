@@ -8,6 +8,7 @@
 #include <Geode/loader/SettingV3.hpp>
 #include <Geode/loader/Mod.hpp>
 #include <Geode/utils/string.hpp>
+#include <Geode/utils/cocos.hpp>
 
 using namespace geode::prelude;
 
@@ -139,6 +140,17 @@ bool RoulettePopup::init() {
     addIconBtn("GJ_updateBtn_001.png", 0.45f, {rightEdge - 26.f, topBtnY}, menu_selector(RoulettePopup::onRefreshList));
     addIconBtn("GJ_statsBtn_001.png", 0.45f, {rightEdge - 52.f, topBtnY}, menu_selector(RoulettePopup::onOpenHistory));
 
+    m_rollingLayer = RollingLayer::create({410.f, 70.f});
+    m_rollingLayer->setPosition({centerX - 205.f, 186.f - 35.f});
+    m_mainLayer->addChild(m_rollingLayer, 2);
+
+    auto* markers = CCDrawNode::create();
+    CCPoint topTri[3] = {{centerX - 6.f, 224.f}, {centerX + 6.f, 224.f}, {centerX, 216.f}};
+    CCPoint botTri[3] = {{centerX - 6.f, 148.f}, {centerX + 6.f, 148.f}, {centerX, 156.f}};
+    markers->drawPolygon(topTri, 3, {1.f, 0.84f, 0.25f, 1.f}, 0, {0, 0, 0, 0});
+    markers->drawPolygon(botTri, 3, {1.f, 0.84f, 0.25f, 1.f}, 0, {0, 0, 0, 0});
+    m_mainLayer->addChild(markers, 5);
+
     std::string selfID = Mod::get()->getID();
     Ref<RoulettePopup> self = this;
     m_settingsListener = SettingChangedEventV3().listen(
@@ -156,7 +168,7 @@ bool RoulettePopup::init() {
     return true;
 }
 
-void RoulettePopup::refreshUI() {
+void RoulettePopup::refreshUI(bool syncWheel) {
     auto* mgr = RouletteManager::get();
     int pct = mgr->getCurrentPercent();
     int goalPct = mgr->getGoalPercent();
@@ -177,6 +189,10 @@ void RoulettePopup::refreshUI() {
         m_progressLabel->limitLabelWidth(292.f, 0.38f, 0.16f);
     }
 
+    if (syncWheel && m_rollingLayer) {
+        m_rollingLayer->showIdle(mgr->getActiveTarget(), mgr->getLeftCard(), mgr->getRightCard());
+    }
+
     if (m_progressFill) {
         float ratio = goalPct > 0 ? std::clamp(float(pct) / float(goalPct), 0.f, 1.f) : 0.f;
         m_progressFill->setContentSize({std::max(0.f, (m_progressBarWidth - 2.f)* ratio), 8.f});
@@ -187,7 +203,7 @@ void RoulettePopup::refreshUI() {
         auto* mod = Mod::get();
         auto mode = mod->getSettingValue<std::string>("progression-mode");
         std::string range = mod->getSettingValue<bool>("use-custom-range")
-            ? fmt::format("#{} - #{}", mod->getSettingValue<int64_t>("range-start"), mod->getSettingValue<int64_t>("range=end"))
+            ? fmt::format("#{} - #{}", mod->getSettingValue<int64_t>("range-start"), mod->getSettingValue<int64_t>("range-end"))
             : mod->getSettingValue<std::string>("rank-preset");
 
         auto seed = utils::string::trim(mod->getSettingValue<std::string>("run-seed"));
@@ -206,17 +222,19 @@ void RoulettePopup::updateButtons() {
     bool hasRun = hasTarget || mgr->getStreak() > 0 || mgr->isRouletteFinished();
     bool hasSave = mgr->hasSavedRun();
     bool strictLocked = hasTarget && mgr->isStrictMode();
+    bool busy = m_rollingLayer && m_rollingLayer->isAnimating();
 
-    setButtonState(m_startButton, !mgr->isRouletteFinished());
-    setButtonState(m_stopButton, hasRun);
-    setButtonState(m_saveButton, hasRun);
-    setButtonState(m_loadButton, hasSave);
-    setButtonState(m_restartButton, hasRun);
-    setButtonState(m_playButton, hasTarget);
-    setButtonState(m_startButton, !mgr->isRouletteFinished() && !strictLocked);
+    setButtonState(m_startButton, !busy && !mgr->isRouletteFinished() && !strictLocked);
+    setButtonState(m_stopButton, !busy && hasRun);
+    setButtonState(m_saveButton, !busy && hasRun);
+    setButtonState(m_loadButton, !busy && hasSave);
+    setButtonState(m_restartButton, !busy && hasRun);
+    setButtonState(m_playButton, !busy && hasTarget);
 }
 
 void RoulettePopup::onSpin(CCObject*) {
+    if (m_rollingLayer && m_rollingLayer->isAnimating()) return;
+
     Ref<RoulettePopup> manager = this;
     RouletteManager::get()->spin([manager](std::optional<DemonEntry> picked) {
         if (!manager || !manager->getParent()) return;
@@ -230,10 +248,32 @@ void RoulettePopup::onSpin(CCObject*) {
             return;
         }
 
-        manager->refreshUI();
+        if (manager->m_targetLabel) {
+            manager->m_targetLabel->setString("Spinning...");
+            manager->m_targetLabel->limitLabelWidth(292.f, 0.35f, 0.14f);
+        }
 
-        manager->m_targetLabel->limitLabelWidth(292.f, 0.35f, 0.14f);
-        manager->updateButtons();
+        auto cards = RouletteManager::get()->buildSpinCards(*picked);
+        manager->m_rollingLayer->spin(cards, [manager, cards]() {
+            if (!manager || !manager->getParent()) return;
+            if (cards.size() >= 30) {
+                RouletteManager::get()->setWheelNeighbors(cards[27], cards[29]);
+            }
+
+            manager->refreshUI(false);
+
+            if (Mod::get()->getSettingValue<bool>("auto-navigate")) {
+                manager->runAction(CCSequence::create(
+                    CCDelayTime::create(0.75f),
+                    CallFuncExt::create([manager] {
+                        if (manager && manager->getParent()) manager->onPlay(nullptr);
+                    }),
+                    nullptr
+                ));
+            }
+        });
+
+        manager->updateButtons(); // lock buttons while spinning
     });
 }
 

@@ -141,6 +141,9 @@ void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onDone
         auto* glm = GameLevelManager::sharedState();
         std::vector<const DemonEntry*> pool;
 
+        m_leftCard.reset();
+        m_rightCard.reset();
+
         for (const auto& e : m_rouletteData) {
             if (e.levelID > 0 && e.levelID != previousID && inPool(e, glm)) pool.push_back(&e);
         }
@@ -261,6 +264,9 @@ void RouletteManager::stopRun() {
     m_run.rouletteFinished = false;
     m_run.runSeed.clear();
     m_run.rollIndex = 0;
+    m_leftCard.reset();
+    m_rightCard.reset();
+
     saveActiveRun();
 }
 
@@ -275,6 +281,8 @@ bool RouletteManager::hasSavedRun() const {
 bool RouletteManager::loadManualSnapshot() {
     if (!hasSavedRun()) return false;
     m_run = Mod::get()->getSavedValue<RunState>("manual_save", {});
+    m_leftCard.reset();
+    m_rightCard.reset();
     saveActiveRun();
     return true;
 }
@@ -283,5 +291,36 @@ void RouletteManager::restartRun() {
     int keepBest = m_run.bestStreak;
     m_run = RunState{};
     m_run.bestStreak = keepBest;
+    m_leftCard.reset();
+    m_rightCard.reset();
     saveActiveRun();
+}
+
+std::vector<DemonEntry> RouletteManager::buildSpinCards(const DemonEntry& winner) const {
+    auto* glm = GameLevelManager::sharedState();
+    std::vector<const DemonEntry*> pool;
+    for (const auto& e : m_rouletteData) {
+        if (e.levelID > 0 && inPool(e, glm)) pool.push_back(&e);
+    }
+
+    if (pool.empty()) {
+        for (const auto& e : m_rouletteData) pool.push_back(&e);
+    }
+
+    std::vector<DemonEntry> cards;
+    cards.reserve(34);
+    for (int i = 0; i < 34; ++i) {
+        if (i == 28 || pool.empty()) {
+            cards.push_back(winner);
+        } else {
+            cards.push_back(*pool[utils::random::generate<size_t>(0, pool.size())]);
+        }
+    }
+
+    return cards;
+}
+
+void RouletteManager::setWheelNeighbors(std::optional<DemonEntry> left, std::optional<DemonEntry> right) {
+    m_leftCard = std::move(left);
+    m_rightCard = std::move(right);
 }

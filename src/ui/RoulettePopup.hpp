@@ -1,6 +1,7 @@
 #pragma once
 #include <Geode/ui/Popup.hpp>
 #include <Geode/loader/Event.hpp>
+#include "RollingLayer.hpp"
 
 
 class RoulettePopup : public geode::Popup {
@@ -23,8 +24,9 @@ protected:
     CCMenuItemSpriteExtra* m_playButton = nullptr;
     geode::ListenerHandle m_settingsListener;
 
+    RollingLayer* m_rollingLayer = nullptr;
+
     bool init() override;
-    void refreshUI();
     void updateButtons();
 
     void onOpenHistory(cocos2d::CCObject*);
@@ -37,4 +39,5 @@ protected:
     void onSave(cocos2d::CCObject*);
     void onLoadSave(cocos2d::CCObject*);
     void onRestart(cocos2d::CCObject*);
+    void refreshUI(bool syncWheel = true);
 };
