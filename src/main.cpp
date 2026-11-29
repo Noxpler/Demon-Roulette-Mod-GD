@@ -3,6 +3,9 @@
 #include <Geode/ui/BasedButtonSprite.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <Geode/utils/general.hpp>
+#include <cmath>
+#include <Geode/ui/Notification.hpp>
 
 #include "ui/RoulettePopup.hpp"
 #include "manager/RouletteManager.hpp"
@@ -83,24 +86,184 @@ class $modify(MyPauseLayer, PauseLayer) {
 };
 
 class $modify(MyPlayLayer, PlayLayer) {
+    struct Fields {
+        CCLabelBMFont* m_hudLabel = nullptr;
+        int m_hudGoal = -1;
+        int m_hudStreak = -1;
+        std::string m_hudCorner;
+        float m_hudScale = -1.f;
+        bool m_cheated = false;
+        CCObject* m_anticheatObj = nullptr;
+        bool m_cheatNotified = false;
+    };
+
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, dontCreateObjects)) return false;
+
+        auto hud = CCLabelBMFont::create("", "bigFont.fnt");
+        hud->setID("goal-hud"_spr);
+        hud->setOpacity(200);
+        hud->setVisible(false);
+        this->addChild(hud, 100);
+        m_fields->m_hudLabel = hud;
+
+        updateHud();
+        return true;
+    }
+
+    std::string getCheatReason() {
+        if (this->m_ignoreDamage) return "Ignore damage";
+
+        auto* sched = CCDirector::get()->getScheduler();
+        if (sched && std::abs(sched->getTimeScale() - 1.f) > 0.01f) {
+            return "Speedhack";
+        }
+
+        if (m_fields->m_cheated) return "Noclip";
+        return "";
+    }
+
+    void updateHud() {
+        auto* hud = m_fields->m_hudLabel;
+        if (!hud) return;
+
+        auto* mgr = RouletteManager::get();
+        auto& target = mgr->getActiveTarget();
+        bool enabled = Mod::get()->getSettingValue<bool>("in-level-hud");
+
+        std::string cheatReason = getCheatReason();
+        bool cheated = !cheatReason.empty();
+
+        bool onTarget = this->m_level && target && this->m_level->m_levelID.value() == target->levelID;
+        bool hiddenMode = this->m_isPracticeMode || this->m_isTestMode || this->m_startPosObject != nullptr;
+
+        if (!enabled || !onTarget || hiddenMode) {
+            hud->setVisible(false);
+            return;
+        }
+        hud->setVisible(true);
+
+        std::string corner = Mod::get()->getSettingValue<std::string>("hud-corner");
+        float scale = static_cast<float>(Mod::get()->getSettingValue<double>("hud-scale"));
+
+        // only recalculate layout once corner or scale actually changed
+        if (corner != m_fields->m_hudCorner || std::abs(scale - m_fields->m_hudScale) > 0.001f) {
+            m_fields->m_hudCorner = corner;
+            m_fields->m_hudScale = scale;
+
+            auto safe = utils::getSafeAreaRect();
+            const float padX = 8.f;
+            const float padY = 6.f;
+
+            if (corner == "Top-Right") {
+                hud->setAnchorPoint({1.f, 1.f});
+                hud->setPosition({safe.origin.x + safe.size.width - padX, safe.origin.y + safe.size.height - padY});
+            } else if (corner == "Bottom-Left") {
+                hud->setAnchorPoint({0.f, 0.f});
+                hud->setPosition({safe.origin.x + padX, safe.origin.y + padY});
+            } else if (corner == "Bottom-Right") {
+                hud->setAnchorPoint({1.f, 0.f});
+                hud->setPosition({safe.origin.x + safe.size.width - padX, safe.origin.y + padY});
+            } else {
+                hud->setAnchorPoint({0.f, 1.f});
+                hud->setPosition({safe.origin.x + padX, safe.origin.y + safe.size.height - padY});
+            }
+
+            hud->setScale(scale);
+        }
+
+        if (cheated) {
+            if (m_fields->m_hudGoal != -2) {
+                m_fields->m_hudGoal = -2;
+                hud->setColor({255, 85, 85});
+                hud->setString(fmt::format("Cheats: {}", cheatReason).c_str());
+            }
+
+            if (!m_fields->m_cheatNotified) {
+                m_fields->m_cheatNotified = true;
+                Notification::create(
+                    fmt::format("Cheats detected ({})! Roulette progress paused.", cheatReason),
+                    NotificationIcon::Warning
+                )->show();
+            }
+
+            return;
+        }
+        hud->setColor({255, 255, 255});
+
+        int goal = mgr->getGoalPercent();
+        int streak = mgr->getStreak();
+        if (goal != m_fields->m_hudGoal || streak != m_fields->m_hudStreak) {
+            m_fields->m_hudGoal = goal;
+            m_fields->m_hudStreak = streak;
+            hud->setString(fmt::format("Goal: {}% | Streak: {}", goal, streak).c_str());
+        }
+    }
+
     void reportCurrent() {
-        if (!this->m_level || this->m_isPracticeMode || this->m_isTestMode) return;
-        
+        if (!this->m_level || isUnfairState()) return;
+
         int id = this->m_level->m_levelID.value();
         int pct = static_cast<int>(std::clamp(this->getCurrentPercent(), 0.f, 100.f));
 
         RouletteManager::get()->reportProgress(id, pct);
     }
 
-    void postUpdate(float dt) { PlayLayer::postUpdate(dt); reportCurrent(); }
-    void destroyPlayer(PlayerObject* p, GameObject* g) { PlayLayer::destroyPlayer(p, g); reportCurrent(); }
-    void onQuit() { reportCurrent(); PlayLayer::onQuit(); }
+    void postUpdate(float dt) {
+        PlayLayer::postUpdate(dt);
+        reportCurrent();
+        updateHud();
+    }
+
+    void destroyPlayer(PlayerObject* player, GameObject* obj) {
+        if (!m_fields->m_anticheatObj) {
+            m_fields->m_anticheatObj = obj;
+        }
+
+        bool wasDead = player && player->m_isDead;
+        PlayLayer::destroyPlayer(player, obj);
+
+        if (
+            this->m_started &&
+            player == this->m_player1 &&
+            !wasDead &&
+            !player->m_isDead &&
+            obj != this->m_anticheatSpike &&
+            obj != m_fields->m_anticheatObj &&
+            !m_levelEndAnimationStarted
+        ){
+            m_fields->m_cheated = true;
+        }
+
+        reportCurrent();
+    }
+
+    void onQuit() {
+        reportCurrent();
+        PlayLayer::onQuit();
+    }
 
     void levelComplete() {
         PlayLayer::levelComplete();
-
-        if (!this->m_level || this ->m_isPracticeMode || this->m_isTestMode) return;
-
+        if (!this->m_level || isUnfairState()) return;
         RouletteManager::get()->reportProgress(this->m_level->m_levelID.value(), 100);
+        updateHud();
+    }
+
+    static void onModify(auto& self) {
+        (void)self.setHookPriority("PlayLayer::destroyPlayer", Priority::First);
+    }
+
+    bool isUnfairState() {
+        return this->m_isPracticeMode
+            || this->m_isTestMode
+            || this->m_startPosObject != nullptr
+            || !getCheatReason().empty();
+    }
+
+    void resetLevel() {
+        m_fields->m_cheated = false;
+        m_fields->m_cheatNotified = false;
+        PlayLayer::resetLevel();
     }
 };

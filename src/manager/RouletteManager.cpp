@@ -11,6 +11,8 @@
 #include <random>
 #include <Geode/binding/GameLevelManager.hpp>
 #include <Geode/binding/GJGameLevel.hpp>
+#include <Geode/utils/general.hpp>
+#include <ctime>
 
 using namespace geode::prelude;
 
@@ -221,6 +223,13 @@ void RouletteManager::reportProgress(int levelID, int percent) {
     int goal = getGoalPercent();
     if (pct < goal) return;
 
+    m_run.history.push_back(ClearedDemon{
+        m_run.activeTarget->name,
+        m_run.activeTarget->levelID,
+        m_run.activeTarget->position,
+        goal
+    });
+
     std::string demonName = m_run.activeTarget->name;
     m_run.activeTarget.reset();
     m_run.currentPercent = 0;
@@ -233,6 +242,7 @@ void RouletteManager::reportProgress(int levelID, int percent) {
         if (oldGoal >= 100) {
             m_run.rouletteFinished = true;
             Notification::create(fmt::format("Completed 100% Demon Roulette on {}!", demonName), NotificationIcon::Success, NOTIFICATION_LONG_TIME)->show();
+            archiveCurrentRun();
         } else {
             m_run.requiredPercent = oldGoal + 1;
             Notification::create(fmt::format("Reached {}%! Next: {}%", oldGoal, m_run.requiredPercent), NotificationIcon::Success, NOTIFICATION_LONG_TIME)->show();
@@ -257,6 +267,8 @@ bool RouletteManager::inPool(const DemonEntry& e, GameLevelManager* glm) const {
 }
 
 void RouletteManager::stopRun() {
+    archiveCurrentRun();
+
     m_run.activeTarget.reset();
     m_run.currentPercent = 0;
     m_run.streak = 0;
@@ -266,6 +278,7 @@ void RouletteManager::stopRun() {
     m_run.rollIndex = 0;
     m_leftCard.reset();
     m_rightCard.reset();
+    m_run.history.clear();
 
     saveActiveRun();
 }
@@ -288,6 +301,8 @@ bool RouletteManager::loadManualSnapshot() {
 }
 
 void RouletteManager::restartRun() {
+    archiveCurrentRun();
+
     int keepBest = m_run.bestStreak;
     m_run = RunState{};
     m_run.bestStreak = keepBest;
@@ -323,4 +338,71 @@ std::vector<DemonEntry> RouletteManager::buildSpinCards(const DemonEntry& winner
 void RouletteManager::setWheelNeighbors(std::optional<DemonEntry> left, std::optional<DemonEntry> right) {
     m_leftCard = std::move(left);
     m_rightCard = std::move(right);
+}
+
+void RouletteManager::archiveCurrentRun() {
+    if (m_run.streak == 0 && m_run.history.empty()) return;
+
+    std::tm tmBuf = geode::localtime(std::time(nullptr));
+    char buf[32]{};
+    std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tmBuf);
+
+    ArchivedRun entry;
+    entry.timestamp = buf;
+    entry.source = m_source;
+    entry.mode = m_progressionMode;
+    entry.streak = m_run.streak;
+    entry.finished = m_run.rouletteFinished;
+    entry.history = m_run.history;
+
+    auto archive = Mod::get()->getSavedValue<std::vector<ArchivedRun>>("run_archive", {});
+    archive.insert(archive.begin(), std::move(entry));
+    if (archive.size() > 25) archive.resize(25);
+    Mod::get()->setSavedValue("run_archive", archive);
+}
+
+std::string RouletteManager::summaryMarkdown() const {
+    std::string md = fmt::format(
+        "### Current Run ({} / {})\n"
+        "- **Streak:** {} (Best: {})\n\n",
+        m_source, m_progressionMode, m_run.streak, m_run.bestStreak
+    );
+
+    if (m_run.history.empty()) {
+        md += "*No demons cleared in this run yet.*\n\n";
+    } else {
+        md += "**Cleared Demons:**\n";
+        for (size_t i = 0; i < m_run.history.size(); ++i) {
+            const auto& c = m_run.history[i];
+            md += fmt::format("{}. #{} **{}** ({}%)\n", i + 1, c.position, c.name, c.goalPercent);
+        }
+        md += "\n";
+    }
+
+    auto archive = Mod::get()->getSavedValue<std::vector<ArchivedRun>>("run_archive", {});
+    md += "### Recent Archived Runs\n";
+    if (archive.empty()) {
+        md += "*No archived runs yet.*";
+    } else {
+        for (const auto& a : archive) {
+            md += fmt::format("- **{}** | {} ({}) | Streak: {}{}\n",
+            a.timestamp, a.source, a.mode, a.streak, a.finished ? " [Finished]" : "");
+        }
+    }
+
+    return md;
+}
+
+std::string RouletteManager::summaryText() const {
+    std::string txt = fmt::format(
+        "Demon Roulette ({} / {}) - Streak: {} (Best: {})\n",
+        m_source, m_progressionMode, m_run.streak, m_run.bestStreak
+    );
+
+    for (size_t i = 0; i < m_run.history.size(); ++i) {
+        const auto& c = m_run.history[i];
+        txt += fmt::format("{}. #{} {} ({}%)\n", i + 1, c.position, c.name, c.goalPercent);
+    }
+
+    return txt;
 }

@@ -9,6 +9,8 @@
 #include <Geode/loader/Mod.hpp>
 #include <Geode/utils/string.hpp>
 #include <Geode/utils/cocos.hpp>
+#include <Geode/ui/MDPopup.hpp>
+#include <Geode/utils/general.hpp>
 
 using namespace geode::prelude;
 
@@ -116,10 +118,10 @@ bool RoulettePopup::init() {
     m_mainLayer->addChild(m_progressFill, 3);
 
     // top strip filter summary label (your source, range, etc)
-    m_filterLabel = CCLabelBMFont::create("Source: AREDL | Mode: Completion", "chatFont.fnt");
+    m_filterLabel = CCLabelBMFont::create("Source: AREDL | Mode: Completion", "bigFont.fnt");
     m_filterLabel->setAnchorPoint({0.f, 0.5f});
     m_filterLabel->setPosition({leftEdge, m_size.height - 52.f});
-    m_filterLabel->limitLabelWidth(295.f, 0.62f, 0.28f);
+    m_filterLabel->limitLabelWidth(310.f, 0.40f, 0.16f);
     m_mainLayer->addChild(m_filterLabel, 2);
 
     // top right icon helper (settings, refresh and history button)
@@ -210,7 +212,7 @@ void RoulettePopup::refreshUI(bool syncWheel) {
         std::string seedTxt = seed.empty() ? "" : fmt::format(" | Seed: {}", seed);
 
         m_filterLabel->setString(fmt::format("{} | {} | {}{}", mgr->getSource(), mode, range, seedTxt).c_str());
-        m_filterLabel->limitLabelWidth(295.f, 0.62f, 0.28f);
+        m_filterLabel->limitLabelWidth(310.f, 0.40f, 0.16f);
     }
 
     updateButtons();
@@ -277,7 +279,17 @@ void RoulettePopup::onSpin(CCObject*) {
     });
 }
 
-void RoulettePopup::onOpenHistory(CCObject*) {}
+void RoulettePopup::onOpenHistory(CCObject*) {
+    auto* mgr = RouletteManager::get();
+    std::string md = mgr->summaryMarkdown();
+    std::string plain = mgr->summaryText();
+
+    MDPopup::create("Run History", md, "Close", "Copy Stats", [plain](bool copyBtn) {
+        if (!copyBtn) return;
+        clipboard::write(plain);
+        Notification::create("Copied!", NotificationIcon::Success)->show();
+    })->show();
+}
 
 void RoulettePopup::onRefreshList(CCObject*) {
     Ref<RoulettePopup> self = this;

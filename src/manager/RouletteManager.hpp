@@ -39,6 +39,9 @@ class RouletteManager {
         const std::optional<DemonEntry>& getLeftCard() const { return m_leftCard; }
         const std::optional<DemonEntry>& getRightCard() const { return m_rightCard; }
 
+        std::string summaryMarkdown() const;
+        std::string summaryText() const;
+
     private:
         RouletteManager();
         ~RouletteManager();
@@ -64,4 +67,6 @@ class RouletteManager {
         bool m_allLevels = true;
         bool m_includeTwoPlayer = true;
         bool m_excludeCompleted = false;
+
+        void archiveCurrentRun();
 };

@@ -40,6 +40,14 @@ geode::Result<RunState> matjson::Serialize<RunState>::fromJson(const matjson::Va
     r.runSeed = v["run_seed"].asString().unwrapOr("");
     r.rollIndex = std::max(0, v["roll_index"].as<int>().unwrapOr(0));
 
+    if (auto arr = v["history"].asArray(); arr.isOk()) {
+        for (const auto& item : arr.unwrap()) {
+            if (auto entry = matjson::Serialize<ClearedDemon>::fromJson(item); entry.isOk()) {
+                r.history.push_back(std::move(entry).unwrap());
+            }
+        }
+    }
+
     return geode::Ok(std::move(r));
 }
 
@@ -57,6 +65,58 @@ matjson::Value matjson::Serialize<RunState>::toJson(const RunState& r) {
         {"required_percent", r.requiredPercent},
         {"roulette_finished", r.rouletteFinished},
         {"run_seed", r.runSeed},
-        {"roll_index", r.rollIndex}
+        {"roll_index", r.rollIndex},
+        {"history", r.history}
+    });
+}
+
+geode::Result<ClearedDemon> matjson::Serialize<ClearedDemon>::fromJson(const matjson::Value& v) {
+    if (!v.isObject()) return geode::Err("expected object");
+    ClearedDemon c;
+    c.name = v["name"].asString().unwrapOr("Unknown");
+    c.levelID = v["level_id"].as<int>().unwrapOr(0);
+    c.position = v["position"].as<int>().unwrapOr(0);
+    c.goalPercent = std::clamp(v["goal_percent"].as<int>().unwrapOr(100), 1, 100);
+    return geode::Ok(std::move(c));
+}
+
+matjson::Value matjson::Serialize<ClearedDemon>::toJson(const ClearedDemon& c) {
+    return matjson::makeObject({
+        {"name", c.name},
+        {"level_id", c.levelID},
+        {"position", c.position},
+        {"goal_percent", c.goalPercent},
+    });
+}
+
+geode::Result<ArchivedRun> matjson::Serialize<ArchivedRun>::fromJson(const matjson::Value& v) {
+    if (!v.isObject()) return geode::Err("expected object");
+
+    ArchivedRun a;
+    a.timestamp = v["timestamp"].asString().unwrapOr("");
+    a.source = v["source"].asString().unwrapOr("AREDL");
+    a.mode = v["mode"].asString().unwrapOr("Completion");
+    a.streak = std::max(0, v["streak"].as<int>().unwrapOr(0));
+    a.finished = v["finished"].as<bool>().unwrapOr(false);
+
+    if (auto arr = v["history"].asArray(); arr.isOk()) {
+        for (const auto& item : arr.unwrap()) {
+            if (auto entry = matjson::Serialize<ClearedDemon>::fromJson(item); entry.isOk()) {
+                a.history.push_back(std::move(entry).unwrap());
+            }
+        }
+    }
+    
+    return geode::Ok(std::move(a));
+}
+
+matjson::Value matjson::Serialize<ArchivedRun>::toJson(const ArchivedRun& a) {
+    return matjson::makeObject({
+        {"timestamp", a.timestamp},
+        {"source", a.source},
+        {"mode", a.mode},
+        {"streak", a.streak},
+        {"finished", a.finished},
+        {"history", a.history}
     });
 }

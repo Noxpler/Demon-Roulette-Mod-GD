@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include <optional>
+#include <vector>
 
 struct DemonEntry {
     std::string name;
@@ -8,6 +9,13 @@ struct DemonEntry {
     int position = 0;
     bool twoPlayer = false;
     std::string source;
+};
+
+struct ClearedDemon {
+    std::string name;
+    int levelID = 0;
+    int position = 0;
+    int goalPercent = 100;
 };
 
 struct RunState {
@@ -19,4 +27,14 @@ struct RunState {
     bool rouletteFinished = false;
     std::string runSeed;
     int rollIndex = 0;
+    std::vector<ClearedDemon> history;
+};
+
+struct ArchivedRun {
+    std::string timestamp;
+    std::string source;
+    std::string mode;
+    int streak = 0;
+    bool finished = false;
+    std::vector<ClearedDemon> history;
 };

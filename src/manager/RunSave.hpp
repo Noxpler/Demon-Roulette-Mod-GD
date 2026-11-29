@@ -13,3 +13,15 @@ struct matjson::Serialize<RunState> {
     static geode::Result<RunState> fromJson(const matjson::Value& v);
     static matjson::Value toJson(const RunState& r);
 };
+
+template <>
+struct matjson::Serialize<ClearedDemon> {
+    static geode::Result<ClearedDemon> fromJson(const matjson::Value& v);
+    static matjson::Value toJson(const ClearedDemon& c);
+};
+
+template <>
+struct matjson::Serialize<ArchivedRun> {
+    static geode::Result<ArchivedRun> fromJson(const matjson::Value& v);
+    static matjson::Value toJson(const ArchivedRun& a);
+};
