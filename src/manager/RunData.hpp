@@ -17,4 +17,6 @@ struct RunState {
     int currentPercent = 0;
     int requiredPercent = 1;
     bool rouletteFinished = false;
+    std::string runSeed;
+    int rollIndex = 0;
 };

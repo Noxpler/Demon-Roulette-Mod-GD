@@ -6,6 +6,7 @@
 #include <Geode/utils/file.hpp>
 #include <Geode/utils/string.hpp>
 #include <asp/fs.hpp>
+#include <vector>
 
 using namespace geode::prelude;
 
@@ -69,5 +70,84 @@ void DemonApi::fetchJson(const std::string& url, const std::string& cacheFile, b
         if (callback) callback(std::move(result));
     });
     
+    });
+}
+
+void DemonApi::fetchPagedJson(
+    const std::string& baseUrl,
+    int pageSize,
+    int maxPages,
+    const std::string& cacheFile,
+    bool forceRefresh,
+    std::function<void(std::optional<matjson::Value>)> callback
+) {
+    auto* mod = Mod::get();
+    asp::fs::Path cachePath = mod->getSaveDir() / cacheFile;
+
+    if (!forceRefresh) {
+        if (auto cached = readCache(cachePath, 3600)) {
+            if (callback) callback(std::move(*cached));
+            return;
+        }
+    }
+
+    std::string userAgent = fmt::format("Demon Roulette/{}", mod->getVersion().toNonVString());
+
+    geode::async::runtime().spawnBlocking<void>([baseUrl, pageSize, maxPages, cachePath, userAgent, callback = std::move(callback)]() mutable {
+        std::vector<matjson::Value> all;
+        int after = 0;
+        bool failed = false;
+
+        for (int page = 0; page < maxPages; ++page) {
+            std::string pageUrl = fmt::format("{}?limit={}&after={}", baseUrl, pageSize, after);
+            auto response = geode::utils::web::WebRequest()
+                .userAgent(userAgent)
+                .header("Accept", "application/json")
+                .timeout(asp::Duration::fromSecs(15))
+                .getSync(pageUrl);
+
+            if (!response.ok()) {
+                log::warn("HTTP {} failed on {}: {}", response.code(), pageUrl, response.errorMessage());
+                failed = true;
+                break;
+            }
+
+            auto json = response.json();
+            if (json.isErr()) {
+                failed = true;
+                break;
+            }
+
+            auto arrRes = json.unwrap().asArray();
+            if (arrRes.isErr()) {
+                failed = true;
+                break;
+            }
+
+            const auto& arr = arrRes.unwrap();
+            int maxPos = after;
+            for (const auto& item : arr) {
+                int pos = item["position"].as<int>().unwrapOr(0);
+                if (pos > maxPos) maxPos = pos;
+                all.push_back(item);
+            }
+
+            if (static_cast<int>(arr.size()) < pageSize || maxPos <= after) {
+                break;
+            }
+            after = maxPos;
+        }
+
+        std::optional<matjson::Value> result;
+        if (!failed && !all.empty()) {
+            result = matjson::Value(all);
+            (void)utils::file::writeStringSafe(cachePath, result->dump(matjson::NO_INDENTATION));
+        } else {
+            result = readCache(cachePath, 0); // fallback to older cache if a page failed
+        }
+
+        geode::queueInMainThread([callback = std::move(callback), result = std::move(result)]() mutable {
+            if (callback) callback(std::move(result));
+        });
     });
 }

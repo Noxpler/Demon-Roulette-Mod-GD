@@ -7,6 +7,10 @@
 #include "RunSave.hpp"
 #include <Geode/loader/SettingV3.hpp>
 #include <Geode/loader/Mod.hpp>
+#include <Geode/utils/string.hpp>
+#include <random>
+#include <Geode/binding/GameLevelManager.hpp>
+#include <Geode/binding/GJGameLevel.hpp>
 
 using namespace geode::prelude;
 
@@ -16,6 +20,11 @@ RouletteManager* RouletteManager::get() {
 }
 
 RouletteManager::RouletteManager() {
+    syncSettings();
+    listenForAllSettingChanges([this](std::string_view, std::shared_ptr<SettingV3>) {
+        syncSettings();
+    });
+
     m_run = Mod::get()->getSavedValue<RunState>("active_run", {}); // loads saved + active run when the manager starts/initializes
 }
 
@@ -27,6 +36,35 @@ void RouletteManager::saveActiveRun() {
     Mod::get()->setSavedValue("active_run", m_run);
 }
 
+void RouletteManager::syncSettings() {
+    auto* mod = Mod::get();
+    m_source = mod->getSettingValue<std::string>("source");
+    m_progressionMode = mod->getSettingValue<std::string>("progression-mode");
+    m_strictMode = mod->getSettingValue<bool>("strict-mode");
+
+    m_includeTwoPlayer = mod->getSettingValue<bool>("include-two-player");
+    m_excludeCompleted = mod->getSettingValue<bool>("exclude-completed");
+
+    if (mod->getSettingValue<bool>("use-custom-range")) {
+        m_allLevels = false;
+
+        int a = static_cast<int>(mod->getSettingValue<int64_t>("range-start"));
+        int b = static_cast<int>(mod->getSettingValue<int64_t>("range-end"));
+
+        m_rangeStart = std::min(a, b);
+        m_rangeEnd = std::max(a, b);
+    } else {
+        auto preset = mod->getSettingValue<std::string>("rank-preset");
+        m_allLevels = false;
+
+        if (preset == "Main List (#1-75)") { m_rangeStart = 1; m_rangeEnd = 75;} // main list
+        else if (preset == "Extended List (#76-150)") { m_rangeStart = 76; m_rangeEnd = 150;} // extended list
+        else if (preset == "Top 150 (#1-150)") { m_rangeStart = 1; m_rangeEnd = 150;} // main + extended list
+        else if (preset == "Legacy (#151+)") { m_rangeStart = 151; m_rangeEnd = 100000;} // legacy list (for aredl all levels out of top 150)
+        else { m_allLevels = true; }
+    }
+}
+
 void RouletteManager::fetchRouletteData(std::function<void(bool ok)> callback, bool forceRefresh) {
     if (m_isFetching) {
         log::warn("Already fetching roulette data");
@@ -35,7 +73,10 @@ void RouletteManager::fetchRouletteData(std::function<void(bool ok)> callback, b
     }
     m_isFetching = true;
 
-    DemonApi::get()->fetchJson("https://api.aredl.net/v2/api/aredl/levels", "aredl_cache.json", forceRefresh, [this, callback = std::move(callback)](std::optional<matjson::Value> json) { // AREDL API
+        std::string src = m_source;
+
+        auto onLoaded = [this, src, callback = std::move(callback)](std::optional<matjson::Value> json) mutable {
+
         m_isFetching = false;
         if (!json) {
             log::warn("Failed to fetch roulette data");
@@ -58,30 +99,58 @@ void RouletteManager::fetchRouletteData(std::function<void(bool ok)> callback, b
             data.position = item["position"].as<int>().unwrapOr(0);
             data.levelID = item["level_id"].as<int>().unwrapOr(0);
             data.twoPlayer = item["two_player"].as<bool>().unwrapOr(false);
-            data.source = "AREDL";
+            data.source = src;
             if (data.levelID != 0) {
                 m_rouletteData.push_back(std::move(data));
             }
         }
 
-            log::info("Loaded {} AREDL demons", m_rouletteData.size());
+            m_loadedSource = src;
 
+            std::sort(m_rouletteData.begin(), m_rouletteData.end(), [](const DemonEntry& a, const DemonEntry& b) {
+                return a.position != b.position ? a.position < b.position : a.levelID < b.levelID;
+            });
 
-        if (callback) callback(!m_rouletteData.empty());
-    });
+            log::info("Loaded {} {} demons", m_rouletteData.size(), src);
+            if (callback) callback(!m_rouletteData.empty());
+    };
+
+    if (src == "Pointercrate") {
+        DemonApi::get()->fetchPagedJson(
+            "https://pointercrate.com/api/v2/demons/listed/",
+            100,
+            15,
+            "pointercrate_cache.json",
+            forceRefresh,
+            std::move(onLoaded)
+        );
+    } else {
+        DemonApi::get()->fetchJson(
+            "https://api.aredl.net/v2/api/aredl/levels",
+            "aredl_cache.json",
+            forceRefresh,
+            std::move(onLoaded)
+        );
+    }
 }
 
 void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onDone) {
     auto pick = [this, onDone]() {
-        int previousID = m_run.activeTarget ? m_run.activeTarget->levelID : 0;        
+        int previousID = m_run.activeTarget ? m_run.activeTarget->levelID : 0;
+
+        auto* glm = GameLevelManager::sharedState();
         std::vector<const DemonEntry*> pool;
 
         for (const auto& e : m_rouletteData) {
-            if (e.levelID > 0 && e.levelID != previousID) pool.push_back(&e);
+            if (e.levelID > 0 && e.levelID != previousID && inPool(e, glm)) pool.push_back(&e);
         }
 
         if (pool.empty()) {
-            for (const auto& e : m_rouletteData) pool.push_back(&e);
+            for (const auto& e : m_rouletteData) {
+                if (e.levelID > 0 && inPool(e,glm)) {
+                    pool.push_back(&e);
+                }
+            }
         }
 
         if (pool.empty()) {
@@ -89,15 +158,34 @@ void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onDone
             return;
         }
 
-        m_run.activeTarget = *pool[utils::random::generate<size_t>(0, pool.size())];
+        std::string seedSetting = utils::string::trim(Mod::get()->getSettingValue<std::string>("run-seed"));
+        if (!seedSetting.empty()) {
+            if (m_run.runSeed != seedSetting) {
+                m_run.runSeed = seedSetting;
+                m_run.rollIndex = 0;
+            }
+
+            std::vector<uint32_t> seedData(m_run.runSeed.begin(), m_run.runSeed.end());
+            seedData.push_back(static_cast<uint32_t>(m_run.rollIndex++));
+
+            std::seed_seq seq(seedData.begin(), seedData.end());
+            std::mt19937 rng(seq);
+            std::uniform_int_distribution<size_t> dist (0, pool.size() - 1);
+            m_run.activeTarget = *pool[dist(rng)];
+        } else {
+            m_run.runSeed.clear();
+            m_run.rollIndex = 0;
+            m_run.activeTarget = *pool[utils::random::generate<size_t>(0, pool.size())];
+        }
+
         m_run.currentPercent = 0;
 
         saveActiveRun();
 
         if (onDone) onDone(m_run.activeTarget);
-    };    
+    };
 
-    if (!m_rouletteData.empty()) {
+    if (!m_rouletteData.empty() && m_loadedSource == m_source) {
         pick();
         return;
     };
@@ -154,12 +242,25 @@ void RouletteManager::reportProgress(int levelID, int percent) {
     saveActiveRun();
 }
 
+bool RouletteManager::inPool(const DemonEntry& e, GameLevelManager* glm) const {
+    if (!m_includeTwoPlayer && e.twoPlayer) return false;
+    if (!m_allLevels && (e.position < m_rangeStart || e.position > m_rangeEnd)) return false;
+    if (m_excludeCompleted && glm) {
+        if (auto* saved = glm->getSavedLevel(e.levelID); saved && saved->m_normalPercent.value() >= 100) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void RouletteManager::stopRun() {
     m_run.activeTarget.reset();
     m_run.currentPercent = 0;
     m_run.streak = 0;
     m_run.requiredPercent = 1;
     m_run.rouletteFinished = false;
+    m_run.runSeed.clear();
+    m_run.rollIndex = 0;
     saveActiveRun();
 }
 

@@ -4,6 +4,8 @@
 #include <vector>
 #include <optional>
 
+class GameLevelManager;
+
 class RouletteManager {
     public:
         static RouletteManager* get();
@@ -27,13 +29,30 @@ class RouletteManager {
         bool hasSavedRun() const;
         void restartRun();
 
+        void syncSettings();
+        const std::string& getSource() const { return m_source; }
+        bool isStrictMode() const { return m_strictMode; }
+
     private:
         RouletteManager();
         ~RouletteManager();
 
         void saveActiveRun();
 
+        std::string m_source = "AREDL";
+        std::string m_loadedSource;
+        std::string m_progressionMode = "Completion";
+        bool m_strictMode = false;
+
         std::vector<DemonEntry> m_rouletteData;
         RunState m_run;
         bool m_isFetching = false;
+
+        bool inPool(const DemonEntry& e, GameLevelManager* glm) const;
+
+        int m_rangeStart = 1;
+        int m_rangeEnd = 150;
+        bool m_allLevels = true;
+        bool m_includeTwoPlayer = true;
+        bool m_excludeCompleted = false;
 };

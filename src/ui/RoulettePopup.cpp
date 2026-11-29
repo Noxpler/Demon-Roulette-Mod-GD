@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <Geode/loader/SettingV3.hpp>
 #include <Geode/loader/Mod.hpp>
+#include <Geode/utils/string.hpp>
 
 using namespace geode::prelude;
 
@@ -113,6 +114,42 @@ bool RoulettePopup::init() {
     m_progressFill->setPosition({leftEdge + 1.f, 83.f});
     m_mainLayer->addChild(m_progressFill, 3);
 
+    // top strip filter summary label (your source, range, etc)
+    m_filterLabel = CCLabelBMFont::create("Source: AREDL | Mode: Completion", "chatFont.fnt");
+    m_filterLabel->setAnchorPoint({0.f, 0.5f});
+    m_filterLabel->setPosition({leftEdge, m_size.height - 52.f});
+    m_filterLabel->limitLabelWidth(295.f, 0.62f, 0.28f);
+    m_mainLayer->addChild(m_filterLabel, 2);
+
+    // top right icon helper (settings, refresh and history button)
+    auto addIconBtn = [this](const char* frame, float scale, CCPoint pos, SEL_MenuHandler cb) {
+        auto* spr = CCSprite::createWithSpriteFrameName(frame);
+        if (!spr) return;
+        spr->setScale(scale);
+
+        auto* btn = CCMenuItemSpriteExtra::create(spr, this, cb);
+        btn->setPosition(pos);
+        m_buttonMenu->addChild(btn);
+    };
+
+    const float topBtnY = m_size.height - 52.f;
+    const float rightEdge = centerX + cardwidth / 2.f - 18.f;
+
+    addIconBtn("GJ_optionsBtn_001.png", 0.45f, {rightEdge, topBtnY}, menu_selector(RoulettePopup::onOpenSettings));
+    addIconBtn("GJ_updateBtn_001.png", 0.45f, {rightEdge - 26.f, topBtnY}, menu_selector(RoulettePopup::onRefreshList));
+    addIconBtn("GJ_statsBtn_001.png", 0.45f, {rightEdge - 52.f, topBtnY}, menu_selector(RoulettePopup::onOpenHistory));
+
+    std::string selfID = Mod::get()->getID();
+    Ref<RoulettePopup> self = this;
+    m_settingsListener = SettingChangedEventV3().listen(
+        [self, selfID](std::string_view modID, std::string_view, std::shared_ptr<SettingV3>) {
+            if (modID == selfID && self && self->getParent()) {
+                RouletteManager::get()->syncSettings();
+                self->refreshUI();
+            }
+        }
+    );
+
     refreshUI();
     updateButtons();
 
@@ -146,6 +183,20 @@ void RoulettePopup::refreshUI() {
         m_progressFill->setColor(pct >= goalPct ? ccColor3B{255, 215, 70} : ccColor3B{80, 225, 115});
     }
 
+    if (m_filterLabel) {
+        auto* mod = Mod::get();
+        auto mode = mod->getSettingValue<std::string>("progression-mode");
+        std::string range = mod->getSettingValue<bool>("use-custom-range")
+            ? fmt::format("#{} - #{}", mod->getSettingValue<int64_t>("range-start"), mod->getSettingValue<int64_t>("range=end"))
+            : mod->getSettingValue<std::string>("rank-preset");
+
+        auto seed = utils::string::trim(mod->getSettingValue<std::string>("run-seed"));
+        std::string seedTxt = seed.empty() ? "" : fmt::format(" | Seed: {}", seed);
+
+        m_filterLabel->setString(fmt::format("{} | {} | {}{}", mgr->getSource(), mode, range, seedTxt).c_str());
+        m_filterLabel->limitLabelWidth(295.f, 0.62f, 0.28f);
+    }
+
     updateButtons();
 }
 
@@ -154,6 +205,7 @@ void RoulettePopup::updateButtons() {
     bool hasTarget = mgr->getActiveTarget().has_value();
     bool hasRun = hasTarget || mgr->getStreak() > 0 || mgr->isRouletteFinished();
     bool hasSave = mgr->hasSavedRun();
+    bool strictLocked = hasTarget && mgr->isStrictMode();
 
     setButtonState(m_startButton, !mgr->isRouletteFinished());
     setButtonState(m_stopButton, hasRun);
@@ -161,6 +213,7 @@ void RoulettePopup::updateButtons() {
     setButtonState(m_loadButton, hasSave);
     setButtonState(m_restartButton, hasRun);
     setButtonState(m_playButton, hasTarget);
+    setButtonState(m_startButton, !mgr->isRouletteFinished() && !strictLocked);
 }
 
 void RoulettePopup::onSpin(CCObject*) {
@@ -169,7 +222,11 @@ void RoulettePopup::onSpin(CCObject*) {
         if (!manager || !manager->getParent()) return;
         
         if (!picked) {
-            Notification::create("Failed to load demon list!", NotificationIcon::Error)->show();
+            if (RouletteManager::get()->getRouletteDataCount() == 0) {
+                Notification::create("Failed to load demon list!", NotificationIcon::Error)->show();
+            } else {
+                FLAlertLayer::create("No Levels", "No demons match your current filters.", "OK")->show();
+            }
             return;
         }
 
@@ -181,8 +238,23 @@ void RoulettePopup::onSpin(CCObject*) {
 }
 
 void RoulettePopup::onOpenHistory(CCObject*) {}
-void RoulettePopup::onRefreshList(CCObject*) {}
-void RoulettePopup::onOpenSettings(CCObject*) {}
+
+void RoulettePopup::onRefreshList(CCObject*) {
+    Ref<RoulettePopup> self = this;
+    Notification::create("Refreshing demon list...", NotificationIcon::Info)->show();
+    RouletteManager::get()->fetchRouletteData([self](bool ok) {
+        if (!self || !self->getParent()) return;
+        Notification::create(
+            ok ? "List updated!" : "Failed to refresh list!",
+            ok ? NotificationIcon::Success : NotificationIcon::Error
+        )->show();
+        self->refreshUI();
+    }, true);
+}
+
+void RoulettePopup::onOpenSettings(CCObject*) {
+    geode::openSettingsPopup(Mod::get(), false);
+}
 
 void RoulettePopup::onPlay(CCObject*) {
     if (auto& target = RouletteManager::get()->getActiveTarget()) {

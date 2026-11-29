@@ -37,6 +37,8 @@ geode::Result<RunState> matjson::Serialize<RunState>::fromJson(const matjson::Va
     r.currentPercent = std::clamp(v["current_percent"].as<int>().unwrapOr(0), 0, 100);
     r.requiredPercent = std::clamp(v["required_percent"].as<int>().unwrapOr(1), 1, 100);
     r.rouletteFinished = v["roulette_finished"].as<bool>().unwrapOr(false);
+    r.runSeed = v["run_seed"].asString().unwrapOr("");
+    r.rollIndex = std::max(0, v["roll_index"].as<int>().unwrapOr(0));
 
     return geode::Ok(std::move(r));
 }
@@ -53,6 +55,8 @@ matjson::Value matjson::Serialize<RunState>::toJson(const RunState& r) {
         {"best_streak", r.bestStreak},
         {"current_percent", r.currentPercent},
         {"required_percent", r.requiredPercent},
-        {"roulette_finished", r.rouletteFinished}
+        {"roulette_finished", r.rouletteFinished},
+        {"run_seed", r.runSeed},
+        {"roll_index", r.rollIndex}
     });
 }

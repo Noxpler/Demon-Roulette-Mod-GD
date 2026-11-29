@@ -1,5 +1,7 @@
 #pragma once
 #include <Geode/ui/Popup.hpp>
+#include <Geode/loader/Event.hpp>
+
 
 class RoulettePopup : public geode::Popup {
 public:
@@ -19,6 +21,7 @@ protected:
     float m_progressBarWidth = 285.f;
 
     CCMenuItemSpriteExtra* m_playButton = nullptr;
+    geode::ListenerHandle m_settingsListener;
 
     bool init() override;
     void refreshUI();
