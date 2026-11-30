@@ -104,7 +104,7 @@ class $modify(MyPlayLayer, PlayLayer) {
         hud->setID("goal-hud"_spr);
         hud->setOpacity(200);
         hud->setVisible(false);
-        this->addChild(hud, 100);
+        this->m_uiLayer->addChild(hud, 100);
         m_fields->m_hudLabel = hud;
 
         updateHud();
