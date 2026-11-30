@@ -321,8 +321,15 @@ void RoulettePopup::onStop(CCObject*) {
         "Stop Run", "Stop your current run?", "Cancel", "Stop",
         [self](FLAlertLayer*, bool btn2) {
             if (btn2 && self && self->getParent()) {
-                RouletteManager::get()->stopRun();
+                auto* mgr = RouletteManager::get();
+                bool archived = mgr->getStreak() > 0;
+                mgr->stopRun();
                 self->refreshUI();
+                
+                Notification::create(
+                    archived ? "Run stopped and archived to History!" : "Run stopped!",
+                    NotificationIcon::Success
+                )->show();
             }
         }
     );
@@ -349,8 +356,15 @@ void RoulettePopup::onRestart(CCObject*) {
         "Restart Run", "Reset your streak?", "Cancel", "Restart",
         [self](FLAlertLayer*, bool btn2) {
             if (btn2 && self && self->getParent()) {
-                RouletteManager::get()->restartRun();
+                auto* mgr = RouletteManager::get();
+                bool archived = mgr->getStreak() > 0;
+                mgr->stopRun();
                 self->refreshUI();
+                
+                Notification::create(
+                    archived ? "Run stopped and archived to History!" : "Run stopped!",
+                    NotificationIcon::Success
+                )->show();
             }
         }
     );
