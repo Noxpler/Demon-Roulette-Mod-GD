@@ -1,4 +1,4 @@
-# v1.3.0 - REWRITE!!
+# v1.4.0 - REWRITE!!
 - FULLY rewritten the code from scratch.
 - This means bigger optimization, performance + backend optimization too.
 - Updated for **Geode `v6.0.0`** and **Geometry Dash `2.2091`** (`asp::fs` file handling, `geode::Popup` updates, and 5-platform Docker CI builds).
