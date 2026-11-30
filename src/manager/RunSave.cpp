@@ -1,6 +1,17 @@
 #include "RunSave.hpp"
 #include <algorithm>
 
+namespace {
+    matjson::Value historyToJson(const std::vector<ClearedDemon>& history) {
+        std::vector<matjson::Value> arr;
+        arr.reserve(history.size());
+        for (const auto& entry : history) {
+            arr.push_back(matjson::Serialize<ClearedDemon>::toJson(entry));
+        }
+        return matjson::Value(std::move(arr));
+    }
+}
+
 geode::Result<DemonEntry> matjson::Serialize<DemonEntry>::fromJson(const matjson::Value& v) {
     if (!v.isObject()) return geode::Err("expected object");
 
@@ -66,7 +77,7 @@ matjson::Value matjson::Serialize<RunState>::toJson(const RunState& r) {
         {"roulette_finished", r.rouletteFinished},
         {"run_seed", r.runSeed},
         {"roll_index", r.rollIndex},
-        {"history", r.history}
+        {"history", historyToJson(r.history)}
     });
 }
 
@@ -117,6 +128,6 @@ matjson::Value matjson::Serialize<ArchivedRun>::toJson(const ArchivedRun& a) {
         {"mode", a.mode},
         {"streak", a.streak},
         {"finished", a.finished},
-        {"history", a.history}
+        {"history", historyToJson(a.history)}
     });
 }

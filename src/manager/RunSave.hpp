@@ -1,6 +1,7 @@
 #pragma once
 #include "RunData.hpp"
 #include <matjson.hpp>
+#include <matjson/std.hpp>
 
 template <>
 struct matjson::Serialize<DemonEntry> {
