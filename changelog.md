@@ -1,5 +1,5 @@
 # v1.4.2
-- Fixed Cross-Platform (OS) not getting levels although on the same seed. (this new method unfortunately means tung tung sahurcles is no longer first on seed 67676767 😭 might bring back eventually)
+- Fixed Cross-Platform (OS) not getting levels although on the same seed.
 - Added `Instant Compelte` to the roulettes cheat detector.
 
 # v1.4.1

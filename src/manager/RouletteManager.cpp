@@ -8,7 +8,6 @@
 #include <Geode/loader/SettingV3.hpp>
 #include <Geode/loader/Mod.hpp>
 #include <Geode/utils/string.hpp>
-#include <random>
 #include <Geode/binding/GameLevelManager.hpp>
 #include <Geode/binding/GJGameLevel.hpp>
 #include <Geode/utils/general.hpp>
@@ -17,31 +16,16 @@
 
 using namespace geode::prelude;
 
-// small deterministic thingy 64bit splitmix64 helper to insure cross-platform (OSes) get the same levels because before it was each os calculates it differently or smthn so yea
+// fixed so all oses get the same set of levels for the same seed cuz before it was not the same cross platforms
 namespace {
-    size_t seededIndex(const std::string& seed, int rollIndex, size_t poolSize) {
+    uint64_t hashSeed(std::string& seed, int rollIndex) {
         uint64_t h = 14695981039346656037ULL;
-        for (unsigned char c : seed) {
+        for (char c : seed) {
             h ^= static_cast<uint64_t>(c);
             h *= 1099511628211ULL;
         }
         h ^= static_cast<uint64_t>(static_cast<uint32_t>(rollIndex)) + 0x9e3779b97f4a7c15ULL;
-
-        auto nextU64 = [&h]() {
-            h += 0x9e3779b97f4a7c15ULL;
-            uint64_t z = h;
-            z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
-            z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-            return z ^ (z >> 31);
-        };
-
-        uint64_t n = static_cast<uint64_t>(poolSize);
-        uint64_t threshold = (0ULL - n) % n;
-        uint64_t r = nextU64();
-        while (r < threshold) {
-            r = nextU64();
-        }
-        return static_cast<size_t>(r % n);
+        return h;
     }
 }
 
@@ -199,7 +183,8 @@ void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onDone
                 m_run.rollIndex = 0;
             }
 
-            size_t idx = seededIndex(m_run.runSeed, m_run.rollIndex++, pool.size());
+            utils::random::Generator gen(hashSeed(m_run.runSeed, m_run.rollIndex++));
+            size_t idx = static_cast<size_t>(gen.generate<uint64_t>(uint64_t{0}, static_cast<uint64_t>(pool.size())));
             m_run.activeTarget = *pool[idx];
         } else {
             m_run.runSeed.clear();
