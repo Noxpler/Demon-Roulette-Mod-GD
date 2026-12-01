@@ -8,7 +8,7 @@
 	},
 	"id": "centidevs.demon-roulette",
 	"name": "Demon Roulette",
-	"version": "v1.4.1",
+	"version": "v1.4.2",
 	"developer": "CentiDevs",
 	"description": "Spin the wheel on a random demon from AREDL or Pointercrate, track your progress and streak, and jump straight to the level.",
 	"tags": [
@@ -46,10 +46,11 @@
 			"type": "string",
 			"name": "Progression Mode",
 			"description": "Completion requires 100% on each demon. % At A Time requires 1% on level 1, 2% on level 2, up to 100%.",
-			"default": "Completion",
+			"default": "% At A Time",
 			"one-of": [
-				"Completion",
-				"% At A Time"
+				"% At A Time",
+				"Completion"
+				
 			]
 		},
 		"run-seed": {

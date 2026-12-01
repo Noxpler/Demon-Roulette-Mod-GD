@@ -50,7 +50,7 @@ class RouletteManager {
 
         std::string m_source = "AREDL";
         std::string m_loadedSource;
-        std::string m_progressionMode = "Completion";
+        std::string m_progressionMode = "% At A Time";
         bool m_strictMode = false;
 
         std::vector<DemonEntry> m_rouletteData;

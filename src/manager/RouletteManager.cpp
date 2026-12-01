@@ -13,8 +13,37 @@
 #include <Geode/binding/GJGameLevel.hpp>
 #include <Geode/utils/general.hpp>
 #include <ctime>
+#include <cstdint>
 
 using namespace geode::prelude;
+
+// small deterministic thingy 64bit splitmix64 helper to insure cross-platform (OSes) get the same levels because before it was each os calculates it differently or smthn so yea
+namespace {
+    size_t seededIndex(const std::string& seed, int rollIndex, size_t poolSize) {
+        uint64_t h = 14695981039346656037ULL;
+        for (unsigned char c : seed) {
+            h ^= static_cast<uint64_t>(c);
+            h *= 1099511628211ULL;
+        }
+        h ^= static_cast<uint64_t>(static_cast<uint32_t>(rollIndex)) + 0x9e3779b97f4a7c15ULL;
+
+        auto nextU64 = [&h]() {
+            h += 0x9e3779b97f4a7c15ULL;
+            uint64_t z = h;
+            z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+            z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+            return z ^ (z >> 31);
+        };
+
+        uint64_t n = static_cast<uint64_t>(poolSize);
+        uint64_t threshold = (0ULL - n) % n;
+        uint64_t r = nextU64();
+        while (r < threshold) {
+            r = nextU64();
+        }
+        return static_cast<size_t>(r % n);
+    }
+}
 
 RouletteManager* RouletteManager::get() {
     static RouletteManager instance;
@@ -170,13 +199,8 @@ void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onDone
                 m_run.rollIndex = 0;
             }
 
-            std::vector<uint32_t> seedData(m_run.runSeed.begin(), m_run.runSeed.end());
-            seedData.push_back(static_cast<uint32_t>(m_run.rollIndex++));
-
-            std::seed_seq seq(seedData.begin(), seedData.end());
-            std::mt19937 rng(seq);
-            std::uniform_int_distribution<size_t> dist (0, pool.size() - 1);
-            m_run.activeTarget = *pool[dist(rng)];
+            size_t idx = seededIndex(m_run.runSeed, m_run.rollIndex++, pool.size());
+            m_run.activeTarget = *pool[idx];
         } else {
             m_run.runSeed.clear();
             m_run.rollIndex = 0;

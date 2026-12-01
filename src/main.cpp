@@ -95,6 +95,8 @@ class $modify(MyPlayLayer, PlayLayer) {
         bool m_cheated = false;
         CCObject* m_anticheatObj = nullptr;
         bool m_cheatNotified = false;
+        bool m_instantCompleted = false;
+        float m_lastPct = 0.f;
     };
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
@@ -120,6 +122,7 @@ class $modify(MyPlayLayer, PlayLayer) {
         }
 
         if (m_fields->m_cheated) return "Noclip";
+        if (m_fields->m_instantCompleted) return "Instant complete";
         return "";
     }
 
@@ -211,6 +214,21 @@ class $modify(MyPlayLayer, PlayLayer) {
 
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
+
+        if (
+            this->m_started &&
+            !this->m_isPracticeMode &&
+            !this->m_isTestMode &&
+            this->m_startPosObject == nullptr &&
+            !this->m_levelEndAnimationStarted 
+        ) {
+            float curPct = std::clamp(this->getCurrentPercent(), 0.f, 100.f);
+            if (curPct - m_fields->m_lastPct > 50.f) {
+                m_fields->m_instantCompleted = true;
+            }
+            m_fields->m_lastPct = curPct;
+        }
+
         reportCurrent();
         updateHud();
     }
@@ -244,8 +262,19 @@ class $modify(MyPlayLayer, PlayLayer) {
     }
 
     void levelComplete() {
+        float curPct = std::clamp(this->getCurrentPercent(), 0.f, 100.f);
+        if (
+            !this->m_isPracticeMode &&
+            !this->m_isTestMode &&
+            this->m_startPosObject == nullptr &&
+            (!this->m_started || curPct < 95.f || m_fields->m_lastPct < 90.f)
+        ) {
+            m_fields->m_instantCompleted = true;
+        }
+
         PlayLayer::levelComplete();
-        if (!this->m_level || isUnfairState()) return;
+        if (!this->m_level || isUnfairState()) {updateHud(); return;}
+
         RouletteManager::get()->reportProgress(this->m_level->m_levelID.value(), 100);
         updateHud();
     }
@@ -264,6 +293,8 @@ class $modify(MyPlayLayer, PlayLayer) {
     void resetLevel() {
         m_fields->m_cheated = false;
         m_fields->m_cheatNotified = false;
+        m_fields->m_instantCompleted = false;
+        m_fields->m_lastPct = 0.f;
         PlayLayer::resetLevel();
     }
 };
