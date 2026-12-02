@@ -1,3 +1,9 @@
+# v1.4.4
+- Added `No-Repeat Run Pool` setting (if levels can repeat in runs).
+
+# v1.4.3
+- Bumped version
+
 # v1.4.2
 - Fixed Cross-Platform (OS) not getting levels although on the same seed.
 - Added `Instant Compelte` to the roulettes cheat detector.
