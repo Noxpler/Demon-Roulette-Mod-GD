@@ -13,6 +13,7 @@
 #include <Geode/utils/general.hpp>
 #include <ctime>
 #include <cstdint>
+#include <unordered_set>
 
 using namespace geode::prelude;
 
@@ -59,6 +60,7 @@ void RouletteManager::syncSettings() {
 
     m_includeTwoPlayer = mod->getSettingValue<bool>("include-two-player");
     m_excludeCompleted = mod->getSettingValue<bool>("exclude-completed");
+    m_noRepeatPool = mod->getSettingValue<bool>("no-repeat-pool");
 
     if (mod->getSettingValue<bool>("use-custom-range")) {
         m_allLevels = false;
@@ -159,21 +161,34 @@ void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onDone
         m_leftCard.reset();
         m_rightCard.reset();
 
-        for (const auto& e : m_rouletteData) {
-            if (e.levelID > 0 && e.levelID != previousID && inPool(e, glm)) pool.push_back(&e);
+        std::unordered_set<int> clearedIDs;
+        if (m_noRepeatPool) {
+            for (const auto& c : m_run.history) {
+                clearedIDs.insert(c.levelID);
+            }
         }
 
+        for (const auto& e : m_rouletteData) {
+            if (e.levelID <= 0 || e.levelID == previousID || !inPool(e, glm)) continue;
+            if (m_noRepeatPool && clearedIDs.count(e.levelID)) continue;
+            pool.push_back(&e);
+        }
+
+        // fallback incase every demon in the filter range was already cleared
         if (pool.empty()) {
             for (const auto& e : m_rouletteData) {
-                if (e.levelID > 0 && inPool(e,glm)) {
+                if (e.levelID > 0 && e.levelID != previousID && inPool(e, glm)) {
                     pool.push_back(&e);
                 }
             }
         }
 
         if (pool.empty()) {
-            if (onDone) onDone(std::nullopt);
-            return;
+            for (const auto& e : m_rouletteData) {
+                if (e.levelID > 0 && inPool(e, glm)) {
+                    pool.push_back(&e);
+                }
+            }
         }
 
         std::string seedSetting = utils::string::trim(Mod::get()->getSettingValue<std::string>("run-seed"));

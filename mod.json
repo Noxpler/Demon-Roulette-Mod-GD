@@ -8,7 +8,7 @@
 	},
 	"id": "centidevs.demon-roulette",
 	"name": "Demon Roulette",
-	"version": "v1.4.3",
+	"version": "v1.4.4",
 	"developer": "CentiDevs",
 	"description": "Spin the wheel on a random demon from AREDL or Pointercrate, track your progress and streak, and jump straight to the level.",
 	"tags": [
@@ -23,7 +23,7 @@
 	},
 	"dependencies": {
 		"geode.node-ids": {
-			"version": ">=v1.24.0-beta.1",
+			"version": ">=v1.24.1",
 			"required": false
 		}
 	},
@@ -69,6 +69,12 @@
 			"type": "bool",
 			"name": "Unbeaten Levels Only",
 			"description": "Skip demons you already have 100% on.",
+			"default": false
+		},
+		"no-repeat-pool": {
+			"type": "bool",
+			"name": "No-Repeat Run Pool",
+			"description": "Skip demons you already cleared during the currrent run until the pool runs out.",
 			"default": false
 		},
 		"strict-mode": {

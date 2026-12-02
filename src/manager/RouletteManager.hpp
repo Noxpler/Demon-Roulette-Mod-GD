@@ -67,6 +67,7 @@ class RouletteManager {
         bool m_allLevels = true;
         bool m_includeTwoPlayer = true;
         bool m_excludeCompleted = false;
+        bool m_noRepeatPool = false;
 
         void archiveCurrentRun();
 };
