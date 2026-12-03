@@ -32,6 +32,9 @@ class RouletteManager {
         void syncSettings();
         const std::string& getSource() const { return m_source; }
         bool isStrictMode() const { return m_strictMode; }
+        bool canSkip() const;
+        int getSkipsUsed() const { return m_run.skipsUsed; }
+        int getMaxSkips() const { return m_maxSkips;}
 
         std::vector<DemonEntry> buildSpinCards(const DemonEntry& winner) const;
 
@@ -68,6 +71,9 @@ class RouletteManager {
         bool m_includeTwoPlayer = true;
         bool m_excludeCompleted = false;
         bool m_noRepeatPool = false;
+        int m_maxSkips = 0;
+        int m_percentStart = 0;
+        int m_percentStep = 1;
 
         void archiveCurrentRun();
 };

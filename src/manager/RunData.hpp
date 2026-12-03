@@ -27,6 +27,7 @@ struct RunState {
     bool rouletteFinished = false;
     std::string runSeed;
     int rollIndex = 0;
+    int skipsUsed = 0;
     std::vector<ClearedDemon> history;
 };
 
@@ -36,5 +37,6 @@ struct ArchivedRun {
     std::string mode;
     int streak = 0;
     bool finished = false;
+    int skipsUsed = 0;
     std::vector<ClearedDemon> history;
 };

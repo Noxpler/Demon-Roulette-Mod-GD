@@ -8,7 +8,7 @@
 	},
 	"id": "centidevs.demon-roulette",
 	"name": "Demon Roulette",
-	"version": "v1.4.4",
+	"version": "v1.4.5",
 	"developer": "CentiDevs",
 	"description": "Spin the wheel on a random demon from AREDL or Pointercrate, track your progress and streak, and jump straight to the level.",
 	"tags": [
@@ -53,6 +53,38 @@
 				
 			]
 		},
+		"percent-start": {
+			"type": "int",
+			"name": "Starting %",
+			"description": "Initial target percentage for the first demon in % At A Time mode.",
+			"default": 1,
+			"min": 1,
+			"max": 100,
+			"control": {
+				"arrows": true,
+				"big-arrows": true,
+				"arrow-step": 1,
+				"big-arrow-step": 10,
+				"slider": false,
+				"input": true
+			}
+		},
+		"percent-step": {
+			"type": "int",
+			"name": "% Step Size",
+			"description": "How much the target percentage increases after each cleared demon.",
+			"default": 1,
+			"min": 1,
+			"max": 50,
+			"control": {
+				"arrows": true,
+				"big-arrows": true,
+				"arrow-step": 1,
+				"big-arrow-step": 5,
+				"slider": false,
+				"input": true
+			}
+		},
 		"run-seed": {
 			"type": "string",
 			"name": "Run Seed",
@@ -74,7 +106,7 @@
 		"no-repeat-pool": {
 			"type": "bool",
 			"name": "No-Repeat Run Pool",
-			"description": "Skip demons you already cleared during the currrent run until the pool runs out.",
+			"description": "Skip demons you already cleared during the current run until the pool runs out.",
 			"default": false
 		},
 		"strict-mode": {
@@ -82,6 +114,23 @@
 			"name": "Strict Mode (No Rerolls)",
 			"description": "Lock rerolling once a demon is rolled.",
 			"default": false
+		},
+		"max-skips": {
+			"type": "int",
+			"name": "Skip Limit",
+			"description": "Maximum rerolls allowed per run when Strict Mode is off. Set 0 for unlimited.",
+			"default": 0,
+			"min": 0,
+			"max": 50,
+			"enable-if": "!strict-mode",
+			"enable-if-description": "Disable Strict Mode to set a skip limit.",
+			"control": {
+				"arrows": true,
+				"big-arrows": true,
+				"arrow-step": 1,
+				"slider": false,
+				"input": true
+			}
 		},
 		"wheel-sfx": {
 			"type": "bool",

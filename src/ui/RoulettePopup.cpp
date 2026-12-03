@@ -223,10 +223,10 @@ void RoulettePopup::updateButtons() {
     bool hasTarget = mgr->getActiveTarget().has_value();
     bool hasRun = hasTarget || mgr->getStreak() > 0 || mgr->isRouletteFinished();
     bool hasSave = mgr->hasSavedRun();
-    bool strictLocked = hasTarget && mgr->isStrictMode();
+    bool spinLocked = hasTarget && !mgr->canSkip();
     bool busy = m_rollingLayer && m_rollingLayer->isAnimating();
 
-    setButtonState(m_startButton, !busy && !mgr->isRouletteFinished() && !strictLocked);
+    setButtonState(m_startButton, !busy && !mgr->isRouletteFinished() && !spinLocked);
     setButtonState(m_stopButton, !busy && hasRun);
     setButtonState(m_saveButton, !busy && hasRun);
     setButtonState(m_loadButton, !busy && hasSave);
@@ -242,10 +242,15 @@ void RoulettePopup::onSpin(CCObject*) {
         if (!manager || !manager->getParent()) return;
         
         if (!picked) {
-            if (RouletteManager::get()->getRouletteDataCount() == 0) {
+            auto* mgr = RouletteManager::get();
+
+            if (mgr->getActiveTarget() && !mgr->canSkip()) {
+                Notification::create("No skips remaining!", NotificationIcon::Warning)->show();
+                manager->updateButtons();
+           } else if (mgr->getRouletteDataCount() == 0) {
                 Notification::create("Failed to load demon list!", NotificationIcon::Error)->show();
             } else {
-                FLAlertLayer::create("No Levels", "No demons match your current filters.", "OK")->show();
+                FLAlertLayer::create("No Levels", "No demons matched your current filters.", "OK")->show();
             }
             return;
         }

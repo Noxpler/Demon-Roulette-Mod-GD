@@ -6,6 +6,7 @@
 #include <Geode/utils/general.hpp>
 #include <cmath>
 #include <Geode/ui/Notification.hpp>
+#include <Geode/binding/FMODAudioEngine.hpp>
 
 #include "ui/RoulettePopup.hpp"
 #include "manager/RouletteManager.hpp"
@@ -97,6 +98,9 @@ class $modify(MyPlayLayer, PlayLayer) {
         bool m_cheatNotified = false;
         bool m_instantCompleted = false;
         float m_lastPct = 0.f;
+        int m_clearedLevelID = 0;
+        int m_clearedGoal = 0;
+        bool m_goalFeedbackPlayed = false;
     };
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
@@ -137,7 +141,17 @@ class $modify(MyPlayLayer, PlayLayer) {
         std::string cheatReason = getCheatReason();
         bool cheated = !cheatReason.empty();
 
-        bool onTarget = this->m_level && target && this->m_level->m_levelID.value() == target->levelID;
+        int levelID = this->m_level ? this->m_level->m_levelID.value() : 0;
+
+        bool activeOnLevel = this->m_level && target && levelID == target->levelID;
+        if (activeOnLevel) {
+            m_fields->m_clearedLevelID = 0;
+            m_fields->m_goalFeedbackPlayed = false;
+        }
+
+        bool goalReachedOnLevel = this->m_level && m_fields->m_clearedLevelID == levelID;
+        bool onTarget = activeOnLevel || goalReachedOnLevel;
+
         bool hiddenMode = this->m_isPracticeMode || this->m_isTestMode || this->m_startPosObject != nullptr;
 
         if (!enabled || !onTarget || hiddenMode) {
@@ -175,6 +189,16 @@ class $modify(MyPlayLayer, PlayLayer) {
             hud->setScale(scale);
         }
 
+        if (goalReachedOnLevel) {
+            if (m_fields->m_hudGoal != -3) {
+                m_fields->m_hudGoal = -3;
+                hud->setColor({255, 215, 70}); // gold (deciding between gold and green but green would be {80, 225, 155})
+                hud->setString(fmt::format("Goal Reached! ({}%) | Streak: {}", m_fields->m_clearedGoal, mgr->getStreak()).c_str());
+            }
+
+            return;
+        }
+
         if (cheated) {
             if (m_fields->m_hudGoal != -2) {
                 m_fields->m_hudGoal = -2;
@@ -203,13 +227,34 @@ class $modify(MyPlayLayer, PlayLayer) {
         }
     }
 
-    void reportCurrent() {
+    void submitProgress(int pct) {
         if (!this->m_level || isUnfairState()) return;
 
-        int id = this->m_level->m_levelID.value();
-        int pct = static_cast<int>(std::clamp(this->getCurrentPercent(), 0.f, 100.f));
+        auto* mgr = RouletteManager::get();
 
-        RouletteManager::get()->reportProgress(id, pct);
+        int id = this->m_level->m_levelID.value();
+
+        auto& target = mgr->getActiveTarget();
+
+        bool wasOnTarget = target && target->levelID == id;
+        int prevGoal = mgr->getGoalPercent();
+
+        mgr->reportProgress(id, pct);
+
+        if (wasOnTarget && !mgr->getActiveTarget()) {
+            m_fields->m_clearedLevelID = id;
+            m_fields->m_clearedGoal = prevGoal;
+            if (!m_fields->m_goalFeedbackPlayed) {
+                m_fields->m_goalFeedbackPlayed = true;
+                if (auto* engine = FMODAudioEngine::sharedEngine()) {
+                    engine->playEffect("achievement_01.ogg");
+                }
+            }
+        }
+    }
+
+    void reportCurrent() {
+        submitProgress(static_cast<int>(std::clamp(this->getCurrentPercent(), 0.f, 100.f)));
     }
 
     void postUpdate(float dt) {
@@ -275,7 +320,7 @@ class $modify(MyPlayLayer, PlayLayer) {
         PlayLayer::levelComplete();
         if (!this->m_level || isUnfairState()) {updateHud(); return;}
 
-        RouletteManager::get()->reportProgress(this->m_level->m_levelID.value(), 100);
+        submitProgress(100);
         updateHud();
     }
 

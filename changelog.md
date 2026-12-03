@@ -1,3 +1,14 @@
+# v1.4.5
+- Added Skip Budget & Skips Used Label: use a configurable `skip limit` per run and `track skips used in stats`.
+- Custom % At A Time Rules: add `configurable starting %` and `% step size per demon`.
+- Goal Reached HUD `SFX + Color` upon reaching your target &.
+
+# v1.4.4
+- Added `No-Repeat Run Pool` setting (if levels can repeat in runs).
+
+# v1.4.3
+- Bumped version
+
 # v1.4.2
 - Fixed Cross-Platform (OS) not getting levels although on the same seed.
 - Added `Instant Compelte` to the roulettes cheat detector.

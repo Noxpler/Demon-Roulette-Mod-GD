@@ -50,6 +50,7 @@ geode::Result<RunState> matjson::Serialize<RunState>::fromJson(const matjson::Va
     r.rouletteFinished = v["roulette_finished"].as<bool>().unwrapOr(false);
     r.runSeed = v["run_seed"].asString().unwrapOr("");
     r.rollIndex = std::max(0, v["roll_index"].as<int>().unwrapOr(0));
+    r.skipsUsed = std::max(0, v["skips_used"].as<int>().unwrapOr(0));
 
     if (auto arr = v["history"].asArray(); arr.isOk()) {
         for (const auto& item : arr.unwrap()) {
@@ -77,6 +78,7 @@ matjson::Value matjson::Serialize<RunState>::toJson(const RunState& r) {
         {"roulette_finished", r.rouletteFinished},
         {"run_seed", r.runSeed},
         {"roll_index", r.rollIndex},
+        {"skips_used", r.skipsUsed},
         {"history", historyToJson(r.history)}
     });
 }
@@ -128,6 +130,7 @@ matjson::Value matjson::Serialize<ArchivedRun>::toJson(const ArchivedRun& a) {
         {"mode", a.mode},
         {"streak", a.streak},
         {"finished", a.finished},
-        {"history", historyToJson(a.history)}
+        {"history", historyToJson(a.history)},
+        {"skips_used", a.skipsUsed}
     });
 }

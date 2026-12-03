@@ -62,6 +62,14 @@ void RouletteManager::syncSettings() {
     m_excludeCompleted = mod->getSettingValue<bool>("exclude-completed");
     m_noRepeatPool = mod->getSettingValue<bool>("no-repeat-pool");
 
+    m_maxSkips = std::max(0, static_cast<int>(mod->getSettingValue<int64_t>("max-skips")));
+    m_percentStart = std::clamp(static_cast<int>(mod->getSettingValue<int64_t>("percent-start")), 1, 100);
+    m_percentStep = std::clamp(static_cast<int>(mod->getSettingValue<int64_t>("percent-step")), 1, 50);
+
+    if (!m_run.activeTarget && m_run.streak == 0 && !m_run.rouletteFinished) {
+        m_run.requiredPercent = m_percentStart;
+    }
+
     if (mod->getSettingValue<bool>("use-custom-range")) {
         m_allLevels = false;
 
@@ -80,6 +88,13 @@ void RouletteManager::syncSettings() {
         else if (preset == "Legacy (#151+)") { m_rangeStart = 151; m_rangeEnd = 100000;} // legacy list (for aredl all levels out of top 150)
         else { m_allLevels = true; }
     }
+}
+
+bool RouletteManager::canSkip() const {
+    if (!m_run.activeTarget.has_value()) return true;
+    if (m_strictMode) return false;
+    if (m_maxSkips > 0 && m_run.skipsUsed >= m_maxSkips) return false;
+    return true;
 }
 
 void RouletteManager::fetchRouletteData(std::function<void(bool ok)> callback, bool forceRefresh) {
@@ -161,6 +176,16 @@ void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onDone
         m_leftCard.reset();
         m_rightCard.reset();
 
+        if (m_run.activeTarget && !canSkip()) {
+            if (onDone) onDone(std::nullopt);
+            return;
+        }
+
+        bool isSkip = m_run.activeTarget.has_value();
+        if (!isSkip && m_run.streak == 0 && !m_run.rouletteFinished) {
+            m_run.requiredPercent = m_percentStart;
+        }
+
         std::unordered_set<int> clearedIDs;
         if (m_noRepeatPool) {
             for (const auto& c : m_run.history) {
@@ -205,6 +230,10 @@ void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onDone
             m_run.runSeed.clear();
             m_run.rollIndex = 0;
             m_run.activeTarget = *pool[utils::random::generate<size_t>(0, pool.size())];
+        }
+
+        if (isSkip) {
+            m_run.skipsUsed++;
         }
 
         m_run.currentPercent = 0;
@@ -268,7 +297,7 @@ void RouletteManager::reportProgress(int levelID, int percent) {
             Notification::create(fmt::format("Completed 100% Demon Roulette on {}!", demonName), NotificationIcon::Success, NOTIFICATION_LONG_TIME)->show();
             archiveCurrentRun();
         } else {
-            m_run.requiredPercent = oldGoal + 1;
+            m_run.requiredPercent = std::min(100, oldGoal + m_percentStep);
             Notification::create(fmt::format("Reached {}%! Next: {}%", oldGoal, m_run.requiredPercent), NotificationIcon::Success, NOTIFICATION_LONG_TIME)->show();
         }
 
@@ -296,7 +325,8 @@ void RouletteManager::stopRun() {
     m_run.activeTarget.reset();
     m_run.currentPercent = 0;
     m_run.streak = 0;
-    m_run.requiredPercent = 1;
+    m_run.requiredPercent = m_percentStart;
+    m_run.skipsUsed = 0;
     m_run.rouletteFinished = false;
     m_run.runSeed.clear();
     m_run.rollIndex = 0;
@@ -330,6 +360,8 @@ void RouletteManager::restartRun() {
     int keepBest = m_run.bestStreak;
     m_run = RunState{};
     m_run.bestStreak = keepBest;
+    m_run.skipsUsed = 0;
+    m_run.requiredPercent = m_percentStart;
     m_leftCard.reset();
     m_rightCard.reset();
     saveActiveRun();
@@ -378,6 +410,7 @@ void RouletteManager::archiveCurrentRun() {
     entry.streak = m_run.streak;
     entry.finished = m_run.rouletteFinished;
     entry.history = m_run.history;
+    entry.skipsUsed = m_run.skipsUsed;
 
     auto archive = Mod::get()->getSavedValue<std::vector<ArchivedRun>>("run_archive", {});
     archive.insert(archive.begin(), std::move(entry));
@@ -386,10 +419,15 @@ void RouletteManager::archiveCurrentRun() {
 }
 
 std::string RouletteManager::summaryMarkdown() const {
+    std::string skipTxt = m_maxSkips > 0
+        ? fmt::format("{}/{}", m_run.skipsUsed, m_maxSkips)
+        : fmt::format("{}", m_run.skipsUsed);
+
     std::string md = fmt::format(
         "### Current Run ({} / {})\n"
-        "- **Streak:** {} (Best: {})\n\n",
-        m_source, m_progressionMode, m_run.streak, m_run.bestStreak
+        "- **Streak:** {} (Best: {})\n"
+        "- **Skips Used:** {}\n\n",
+        m_source, m_progressionMode, m_run.streak, m_run.bestStreak, skipTxt
     );
 
     if (m_run.history.empty()) {
@@ -409,8 +447,8 @@ std::string RouletteManager::summaryMarkdown() const {
         md += "*No archived runs yet.*";
     } else {
         for (const auto& a : archive) {
-            md += fmt::format("- **{}** | {} ({}) | Streak: {}{}\n",
-            a.timestamp, a.source, a.mode, a.streak, a.finished ? " [Finished]" : "");
+            md += fmt::format("- **{}** | {} ({}) | Streak: {} | Skips: {}{}\n",
+            a.timestamp, a.source, a.mode, a.streak, a.skipsUsed, a.finished ? " [Finished]" : "");
         }
     }
 
@@ -419,8 +457,8 @@ std::string RouletteManager::summaryMarkdown() const {
 
 std::string RouletteManager::summaryText() const {
     std::string txt = fmt::format(
-        "Demon Roulette ({} / {}) - Streak: {} (Best: {})\n",
-        m_source, m_progressionMode, m_run.streak, m_run.bestStreak
+        "Demon Roulette ({} / {}) - Streak: {} (Best: {}) - Skips: {}\n",
+        m_source, m_progressionMode, m_run.streak, m_run.bestStreak, m_run.skipsUsed
     );
 
     for (size_t i = 0; i < m_run.history.size(); ++i) {
