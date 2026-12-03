@@ -1,3 +1,6 @@
+# v1.4.7
+- Fixed Goal HUD appearing in non rolled levels.
+
 # v1.4.6
 - Added Quick Spin Next Button: added a `next demon` button in the `pause menu`.
 - Added `Instant Spin` setting.

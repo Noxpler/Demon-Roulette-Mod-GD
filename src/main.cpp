@@ -211,13 +211,13 @@ class $modify(MyPlayLayer, PlayLayer) {
 
         int levelID = this->m_level ? this->m_level->m_levelID.value() : 0;
 
-        bool activeOnLevel = this->m_level && target && levelID == target->levelID;
+        bool activeOnLevel = levelID > 0 && target && levelID == target->levelID;
         if (activeOnLevel) {
             m_fields->m_clearedLevelID = 0;
             m_fields->m_goalFeedbackPlayed = false;
         }
 
-        bool goalReachedOnLevel = this->m_level && m_fields->m_clearedLevelID == levelID;
+        bool goalReachedOnLevel = levelID > 0 && m_fields->m_clearedLevelID == levelID;
         bool onTarget = activeOnLevel || goalReachedOnLevel;
 
         bool hiddenMode = this->m_isPracticeMode || this->m_isTestMode || this->m_startPosObject != nullptr;
