@@ -8,7 +8,7 @@
 	},
 	"id": "centidevs.demon-roulette",
 	"name": "Demon Roulette",
-	"version": "v1.4.5",
+	"version": "v1.4.6",
 	"developer": "CentiDevs",
 	"description": "Spin the wheel on a random demon from AREDL or Pointercrate, track your progress and streak, and jump straight to the level.",
 	"tags": [
@@ -180,6 +180,12 @@
 			"name": "Auto-Open Rolled Level",
 			"description": "Open the rolled level right after landing.",
 			"default": true
+		},
+		"instant-spin": {
+			"type": "bool",
+			"name": "Instant Spin",
+			"description": "Skip the wheel animation and jump straight into the demon.",
+			"default": false
 		},
 		"range-header": {
 			"type": "title",

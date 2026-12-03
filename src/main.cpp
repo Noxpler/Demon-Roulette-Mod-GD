@@ -10,6 +10,7 @@
 
 #include "ui/RoulettePopup.hpp"
 #include "manager/RouletteManager.hpp"
+#include "manager/LevelOpener.hpp"
 
 using namespace geode::prelude;
 
@@ -52,6 +53,11 @@ class $modify(MyMenuLayer, MenuLayer) {
 
 // pause menu button
 class $modify(MyPauseLayer, PauseLayer) {
+
+    struct Fields {
+        bool m_spinning = false;
+    };
+
     void customSetup() {
         PauseLayer::customSetup();
 
@@ -69,20 +75,82 @@ class $modify(MyPauseLayer, PauseLayer) {
         );
         button->setID("pause-menu-button"_spr);
 
+        auto* mgr = RouletteManager::get();
+        bool canQuickSpin = !mgr->isRouletteFinished() && (!mgr->getActiveTarget() || mgr->canSkip());
+
+        auto* nextSpr = CircleButtonSprite::createWithSpriteFrameName(
+            "GJ_playBtn2_001.png",
+            0.75f,
+            CircleBaseColor::DarkPurple,
+            CircleBaseSize::Small
+        );
+        if (!canQuickSpin) {
+            nextSpr->setOpacity(115);
+        }
+
+        auto* nextBtn = CCMenuItemSpriteExtra::create(
+            nextSpr,
+            this,
+            menu_selector(MyPauseLayer::onQuickNext)
+        );
+        nextBtn->setID("pause-next-button"_spr);
+        nextBtn->setEnabled(canQuickSpin);
+
         if (auto* menu = this->getChildByIDRecursive("right-button-menu")) {
             menu->addChild(button);
+            menu->addChild(nextBtn);
             menu->updateLayout();
          } else {
             auto windowSize = CCDirector::get()->getWinSize();
             auto* fallback = CCMenu::create(); // fallback if you dont got node ids installed (made it not required so yea but recommended to have)
-            fallback->setPosition({windowSize.width - 28.f, windowSize.height / 2.f});
+            fallback->setPosition({0.f, 0.f});
+            button->setPosition({windowSize.width - 28.f, windowSize.height / 2.f + 18.f});
+            nextBtn->setPosition({windowSize.width - 28.f, windowSize.height / 2.f - 18.f});
             fallback->addChild(button);
+            fallback->addChild(nextBtn);
             this->addChild(fallback);
         }
     }
 
     void onOpenMenu(CCObject*) {
         RoulettePopup::create()->show();
+    }
+
+    void onQuickNext(CCObject*) {
+        if (m_fields->m_spinning) return;
+
+        auto* mgr = RouletteManager::get();
+        if (mgr->isRouletteFinished() || (mgr->getActiveTarget() && !mgr->canSkip())) {
+            Notification::create("Cannot roll right now!", NotificationIcon::Warning)->show();
+
+            return;
+        }
+
+        m_fields->m_spinning = true;
+        Ref<MyPauseLayer> self = this;
+
+        mgr->spin([self](std::optional<DemonEntry> picked) {
+            if (!self) return;
+            self->m_fields->m_spinning = false;
+            if (!self->getParent()) return;
+
+            if (!picked) {
+                auto* mgr = RouletteManager::get();
+                if (mgr->getActiveTarget() && !mgr->canSkip()) {
+                    Notification::create("No skips remaining!", NotificationIcon::Warning)->show();
+                } else if (mgr->getRouletteDataCount() == 0) {
+                    Notification::create("Failed to load demon list!", NotificationIcon::Error)->show();
+                } else {
+                    Notification::create("No demons matched your filters!", NotificationIcon::Warning)->show();
+                }
+
+                return;
+            }
+
+            Notification::create(fmt::format("Rolled #{} {}!", picked->position, picked->name), NotificationIcon::Success)->show();
+
+            LevelOpener::get()->openLevel(picked->levelID);
+        });
     }
 };
 
@@ -247,6 +315,7 @@ class $modify(MyPlayLayer, PlayLayer) {
             if (!m_fields->m_goalFeedbackPlayed) {
                 m_fields->m_goalFeedbackPlayed = true;
                 if (auto* engine = FMODAudioEngine::sharedEngine()) {
+                    // @geode-ignore(unknown-resource)
                     engine->playEffect("achievement_01.ogg");
                 }
             }

@@ -22,8 +22,13 @@ void LevelOpener::restoreDelegate() {
 }
 
 void LevelOpener::openScene(cocos2d::CCScene* scene) {
+    if (!scene) return;
     auto* dir = CCDirector::get();
+    auto* running = dir->getRunningScene();
+    bool inTransition = typeinfo_cast<CCTransitionScene*>(running) != nullptr;
+
     if (auto* pl = PlayLayer::get()) {
+        if (m_queuedScene) m_queuedScene->release();
         m_queuedScene = scene; 
         m_queuedScene->retain();
         pl->onQuit();
@@ -32,7 +37,15 @@ void LevelOpener::openScene(cocos2d::CCScene* scene) {
         return;
     }
 
-    auto* running = dir->getRunningScene();
+    if (inTransition) {
+        if (m_queuedScene) m_queuedScene->release();
+        m_queuedScene = scene; 
+        m_queuedScene->retain();
+        
+        dir->getScheduler()->scheduleSelector(schedule_selector(LevelOpener::onTick), this, 0.05f, false);
+        return;
+    }
+
     bool onLevelScreen = running && (
         running->getChildByType<LevelInfoLayer>(0) != nullptr ||
         running->getChildByType<LevelBrowserLayer>(0) != nullptr
@@ -40,7 +53,7 @@ void LevelOpener::openScene(cocos2d::CCScene* scene) {
 
     auto* fade = CCTransitionFade::create(0.4f, scene);
     if (onLevelScreen) dir->replaceScene(fade);
-        else dir->pushScene(fade);
+    else dir->pushScene(fade);
 }
 
 void LevelOpener::onTick(float) {
@@ -49,9 +62,10 @@ void LevelOpener::onTick(float) {
     dir->getScheduler()->unscheduleSelector(schedule_selector(LevelOpener::onTick), this);
 
     if (m_queuedScene) {
-        dir->pushScene(CCTransitionFade::create(0.4f, m_queuedScene));
-        m_queuedScene->release();
+        auto* next = m_queuedScene;
         m_queuedScene = nullptr;
+        openScene(next);
+        next->release();
     }
 }
 

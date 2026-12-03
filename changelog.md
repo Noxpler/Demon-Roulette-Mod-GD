@@ -1,3 +1,8 @@
+# v1.4.6
+- Added Quick Spin Next Button: added a `next demon` button in the `pause menu`.
+- Added `Instant Spin` setting.
+- Fixed LevelInfoLayer stacking up.
+
 # v1.4.5
 - Added Skip Budget & Skips Used Label: use a configurable `skip limit` per run and `track skips used in stats`.
 - Custom % At A Time Rules: add `configurable starting %` and `% step size per demon`.

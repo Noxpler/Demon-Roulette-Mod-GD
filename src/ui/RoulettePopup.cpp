@@ -11,6 +11,7 @@
 #include <Geode/utils/cocos.hpp>
 #include <Geode/ui/MDPopup.hpp>
 #include <Geode/utils/general.hpp>
+#include <Geode/binding/FMODAudioEngine.hpp>
 
 using namespace geode::prelude;
 
@@ -255,12 +256,34 @@ void RoulettePopup::onSpin(CCObject*) {
             return;
         }
 
+        auto cards = RouletteManager::get()->buildSpinCards(*picked);
+
+        if (Mod::get()->getSettingValue<bool>("instant-spin")) {
+            if (cards.size() >= 30) {
+                RouletteManager::get()->setWheelNeighbors(cards[27], cards[29]);
+            }
+
+            manager->refreshUI(true);
+
+            if (Mod::get()->getSettingValue<bool>("wheel-sfx")) {
+                if (auto* engine = FMODAudioEngine::sharedEngine()) {
+                    // @geode-ignore(unknown-resource)
+                    engine->playEffect("crystal01.ogg", 1.f, 0.f, 0.70f);
+                }
+            }
+
+            if (Mod::get()->getSettingValue<bool>("auto-navigate")) {
+                manager->onPlay(nullptr);
+            }
+
+            return;
+        }
+
         if (manager->m_targetLabel) {
             manager->m_targetLabel->setString("Spinning...");
             manager->m_targetLabel->limitLabelWidth(292.f, 0.35f, 0.14f);
         }
 
-        auto cards = RouletteManager::get()->buildSpinCards(*picked);
         manager->m_rollingLayer->spin(cards, [manager, cards]() {
             if (!manager || !manager->getParent()) return;
             if (cards.size() >= 30) {
