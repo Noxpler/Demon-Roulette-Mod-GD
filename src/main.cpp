@@ -169,6 +169,9 @@ class $modify(MyPlayLayer, PlayLayer) {
         int m_clearedLevelID = 0;
         int m_clearedGoal = 0;
         bool m_goalFeedbackPlayed = false;
+        int m_hudShowInfo = -1;
+        int m_clearedPos = 0;
+        std::string m_clearedName;
     };
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
@@ -254,14 +257,31 @@ class $modify(MyPlayLayer, PlayLayer) {
                 hud->setPosition({safe.origin.x + padX, safe.origin.y + safe.size.height - padY});
             }
 
+            hud->setAlignment(
+                (corner == "Top-Right" || corner == "Bottom-Right")
+                    ? kCCTextAlignmentRight
+                    : kCCTextAlignmentLeft
+            );
+
             hud->setScale(scale);
         }
 
+        bool showInfo = Mod::get()->getSettingValue<bool>("hud-level-info");
+        int showInfoState = showInfo ? 1 : 0;
+
         if (goalReachedOnLevel) {
-            if (m_fields->m_hudGoal != -3) {
+            if (m_fields->m_hudGoal != -3 || showInfoState != m_fields->m_hudShowInfo) {
                 m_fields->m_hudGoal = -3;
+                m_fields->m_hudShowInfo = showInfoState;
+
                 hud->setColor({255, 215, 70}); // gold (deciding between gold and green but green would be {80, 225, 155})
-                hud->setString(fmt::format("Goal Reached! ({}%) | Streak: {}", m_fields->m_clearedGoal, mgr->getStreak()).c_str());
+                std::string text = fmt::format("Goal Reached! ({}%) | Streak: {}", m_fields->m_clearedGoal, mgr->getStreak());
+
+                if (showInfo && !m_fields->m_clearedName.empty()) {
+                    text = fmt::format("#{} {}\n{}", m_fields->m_clearedPos, m_fields->m_clearedName, text);
+                }
+
+                hud->setString(text.c_str());
             }
 
             return;
@@ -288,10 +308,18 @@ class $modify(MyPlayLayer, PlayLayer) {
 
         int goal = mgr->getGoalPercent();
         int streak = mgr->getStreak();
-        if (goal != m_fields->m_hudGoal || streak != m_fields->m_hudStreak) {
+        if (goal != m_fields->m_hudGoal || streak != m_fields->m_hudStreak || showInfoState != m_fields->m_hudShowInfo) {
             m_fields->m_hudGoal = goal;
             m_fields->m_hudStreak = streak;
-            hud->setString(fmt::format("Goal: {}% | Streak: {}", goal, streak).c_str());
+            m_fields->m_hudShowInfo = showInfoState;
+
+            std::string text = fmt::format("Goal: {}% | Streak: {}", goal, streak);
+
+            if (showInfo && target) {
+                text = fmt::format("#{} {}\n{}", target->position, target->name, text);
+            }
+            
+            hud->setString(text.c_str());
         }
     }
 
@@ -306,12 +334,17 @@ class $modify(MyPlayLayer, PlayLayer) {
 
         bool wasOnTarget = target && target->levelID == id;
         int prevGoal = mgr->getGoalPercent();
+        int prevPos = target ? target->position : 0;
+        std::string prevName = target ? target->name : "";
 
         mgr->reportProgress(id, pct);
 
         if (wasOnTarget && !mgr->getActiveTarget()) {
             m_fields->m_clearedLevelID = id;
             m_fields->m_clearedGoal = prevGoal;
+            m_fields->m_clearedPos = prevPos;
+            m_fields->m_clearedName = std::move(prevName);
+
             if (!m_fields->m_goalFeedbackPlayed) {
                 m_fields->m_goalFeedbackPlayed = true;
                 if (auto* engine = FMODAudioEngine::sharedEngine()) {

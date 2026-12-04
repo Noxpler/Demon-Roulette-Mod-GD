@@ -1,3 +1,6 @@
+# v1.4.8
+- Added option to show level info (rank + name) in the ingame goal level hud.
+
 # v1.4.7
 - Fixed Goal HUD appearing in non rolled levels.
 

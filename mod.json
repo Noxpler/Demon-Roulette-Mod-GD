@@ -8,7 +8,7 @@
 	},
 	"id": "centidevs.demon-roulette",
 	"name": "Demon Roulette",
-	"version": "v1.4.7",
+	"version": "v1.4.8",
 	"developer": "CentiDevs",
 	"description": "Spin the wheel on a random demon from AREDL or Pointercrate, track your progress and streak, and jump straight to the level.",
 	"tags": [
@@ -143,6 +143,14 @@
 			"name": "In-Level Goal HUD",
 			"description": "Show your current roulette target % and streak while playing.",
 			"default": true
+		},
+		"hud-level-info": {
+			"type": "bool",
+			"name": "HUD Level Info",
+			"description": "Show the demon's rank and name in the corner HUD.",
+			"default": false,
+			"enable-if": "in-level-hud",
+			"enable-if-description": "Enable In-Level Goal HUD to show level info."
 		},
 		"hud-corner": {
 			"type": "string",
