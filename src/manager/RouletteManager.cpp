@@ -28,6 +28,17 @@ namespace {
         h ^= static_cast<uint64_t>(static_cast<uint32_t>(rollIndex)) + 0x9e3779b97f4a7c15ULL;
         return h;
     }
+
+    std::string formatDuration(int totalSec) {
+        totalSec = std::max(0, totalSec);
+        int h = totalSec / 3600;
+        int m = (totalSec % 3600) / 60;
+        int s = totalSec % 60;
+
+        if (h > 0) return fmt::format("{}h {:02d}m {:02d}s", h, m, s);
+        if (m > 0) return fmt::format("{}m {:02d}s", m, s);
+        return fmt::format("{}s", s);
+    }
 }
 
 RouletteManager* RouletteManager::get() {
@@ -237,6 +248,8 @@ void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onDone
         }
 
         m_run.currentPercent = 0;
+        m_run.currentAttempts = 0;
+        m_run.currentDurationSec = 0;
 
         saveActiveRun();
 
@@ -263,6 +276,22 @@ int RouletteManager::getGoalPercent() const {
     return 100;
 }
 
+void RouletteManager::recordAttempt(int levelID) {
+    if (!m_run.activeTarget || m_run.activeTarget->levelID != levelID) return;
+    m_run.currentAttempts++;
+    m_run.totalAttempts++;
+}
+
+void RouletteManager::addPlayTime(int levelID, int seconds, bool save) {
+    if (!m_run.activeTarget || m_run.activeTarget->levelID != levelID) return;
+    m_run.currentDurationSec += seconds;
+    m_run.totalDurationSec += seconds;
+
+    if (save) {
+        saveActiveRun();
+    }
+}
+
 void RouletteManager::reportProgress(int levelID, int percent) {
     if (!m_run.activeTarget || m_run.activeTarget->levelID != levelID) return;
 
@@ -280,12 +309,16 @@ void RouletteManager::reportProgress(int levelID, int percent) {
         m_run.activeTarget->name,
         m_run.activeTarget->levelID,
         m_run.activeTarget->position,
-        goal
+        goal,
+        m_run.currentAttempts,
+        m_run.currentDurationSec
     });
 
     std::string demonName = m_run.activeTarget->name;
     m_run.activeTarget.reset();
     m_run.currentPercent = 0;
+    m_run.currentAttempts = 0;
+    m_run.currentDurationSec = 0;
     m_run.streak++;
     m_run.bestStreak = std::max(m_run.bestStreak, m_run.streak);
 
@@ -333,6 +366,10 @@ void RouletteManager::stopRun() {
     m_leftCard.reset();
     m_rightCard.reset();
     m_run.history.clear();
+    m_run.currentAttempts = 0;
+    m_run.currentDurationSec = 0;
+    m_run.totalAttempts = 0;
+    m_run.totalDurationSec = 0;
 
     saveActiveRun();
 }
@@ -362,6 +399,10 @@ void RouletteManager::restartRun() {
     m_run.bestStreak = keepBest;
     m_run.skipsUsed = 0;
     m_run.requiredPercent = m_percentStart;
+    m_run.currentAttempts = 0;
+    m_run.currentDurationSec = 0;
+    m_run.totalAttempts = 0;
+    m_run.totalDurationSec = 0;
     m_leftCard.reset();
     m_rightCard.reset();
     saveActiveRun();
@@ -411,6 +452,9 @@ void RouletteManager::archiveCurrentRun() {
     entry.finished = m_run.rouletteFinished;
     entry.history = m_run.history;
     entry.skipsUsed = m_run.skipsUsed;
+    entry.seed = m_run.runSeed;
+    entry.totalAttempts = m_run.totalAttempts;
+    entry.totalDurationSec = m_run.totalDurationSec;
 
     auto archive = Mod::get()->getSavedValue<std::vector<ArchivedRun>>("run_archive", {});
     archive.insert(archive.begin(), std::move(entry));
@@ -423,11 +467,15 @@ std::string RouletteManager::summaryMarkdown() const {
         ? fmt::format("{}/{}", m_run.skipsUsed, m_maxSkips)
         : fmt::format("{}", m_run.skipsUsed);
 
+    std::string seedTxt = m_run.runSeed.empty() ? "Random" : m_run.runSeed;
+
     std::string md = fmt::format(
         "### Current Run ({} / {})\n"
         "- **Streak:** {} (Best: {})\n"
-        "- **Skips Used:** {}\n\n",
-        m_source, m_progressionMode, m_run.streak, m_run.bestStreak, skipTxt
+        "- **Seed:** {} | **Skips Used:** {}\n"
+        "- **Attempts:** {} | **Duration:** {}\n\n",
+
+        m_source, m_progressionMode, m_run.streak, m_run.bestStreak, seedTxt, skipTxt, m_run.totalAttempts, formatDuration(m_run.totalDurationSec)
     );
 
     if (m_run.history.empty()) {
@@ -436,7 +484,7 @@ std::string RouletteManager::summaryMarkdown() const {
         md += "**Cleared Demons:**\n";
         for (size_t i = 0; i < m_run.history.size(); ++i) {
             const auto& c = m_run.history[i];
-            md += fmt::format("{}. #{} **{}** ({}%)\n", i + 1, c.position, c.name, c.goalPercent);
+            md += fmt::format("{}. #{} **{}** ({}% | {} atts | {})\n", i + 1, c.position, c.name, c.goalPercent, c.attempts, formatDuration(c.durationSec));
         }
         md += "\n";
     }
@@ -447,8 +495,16 @@ std::string RouletteManager::summaryMarkdown() const {
         md += "*No archived runs yet.*";
     } else {
         for (const auto& a : archive) {
-            md += fmt::format("- **{}** | {} ({}) | Streak: {} | Skips: {}{}\n",
-            a.timestamp, a.source, a.mode, a.streak, a.skipsUsed, a.finished ? " [Finished]" : "");
+            std::string archSeed = a.seed.empty() ? "Random" : a.seed;
+
+            md += fmt::format("- **{}** | {} ({}) | Streak: {} | Skips: {} | Atts: {} | Time: {} | Seed: {}{}\n",
+            a.timestamp, a.source, a.mode, a.streak, a.skipsUsed, a.finished ? " [Finished]" : "", a.totalAttempts, formatDuration(a.totalDurationSec), archSeed, a.finished ? " [Finished]" : ""
+            );
+
+            for (size_t i = 0; i < a.history.size(); ++i) {
+                const auto& c = a.history[i];
+                md += fmt::format("  {}. #{} {} ({}% | {} atts | {})\n", i + 1, c.position, c.name, c.goalPercent, c.attempts, formatDuration(c.durationSec));
+            }
         }
     }
 
@@ -456,14 +512,16 @@ std::string RouletteManager::summaryMarkdown() const {
 }
 
 std::string RouletteManager::summaryText() const {
+    std::string seedTxt = m_run.runSeed.empty() ? "Random" : m_run.runSeed;
+
     std::string txt = fmt::format(
-        "Demon Roulette ({} / {}) - Streak: {} (Best: {}) - Skips: {}\n",
-        m_source, m_progressionMode, m_run.streak, m_run.bestStreak, m_run.skipsUsed
+        "Demon Roulette ({} / {}) - Streak: {} (Best: {}) - Skips: {} - Atts: {} - Time: {} - Seed: {}\n",
+        m_source, m_progressionMode, m_run.streak, m_run.bestStreak, m_run.skipsUsed, m_run.totalAttempts, formatDuration(m_run.totalDurationSec), seedTxt
     );
 
     for (size_t i = 0; i < m_run.history.size(); ++i) {
         const auto& c = m_run.history[i];
-        txt += fmt::format("{}. #{} {} ({}%)\n", i + 1, c.position, c.name, c.goalPercent);
+        txt += fmt::format("{}. #{} {} ({}% | {} atts | {})\n", i + 1, c.position, c.name, c.goalPercent, c.attempts, formatDuration(c.durationSec));
     }
 
     return txt;

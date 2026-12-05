@@ -51,6 +51,10 @@ geode::Result<RunState> matjson::Serialize<RunState>::fromJson(const matjson::Va
     r.runSeed = v["run_seed"].asString().unwrapOr("");
     r.rollIndex = std::max(0, v["roll_index"].as<int>().unwrapOr(0));
     r.skipsUsed = std::max(0, v["skips_used"].as<int>().unwrapOr(0));
+    r.currentAttempts = std::max(0, v["current_attempts"].as<int>().unwrapOr(0));
+    r.currentDurationSec = std::max(0, v["current_duration_sec"].as<int>().unwrapOr(0));
+    r.totalAttempts = std::max(0, v["total_attempts"].as<int>().unwrapOr(0));
+    r.totalDurationSec = std::max(0, v["total_duration_sec"].as<int>().unwrapOr(0));
 
     if (auto arr = v["history"].asArray(); arr.isOk()) {
         for (const auto& item : arr.unwrap()) {
@@ -79,6 +83,10 @@ matjson::Value matjson::Serialize<RunState>::toJson(const RunState& r) {
         {"run_seed", r.runSeed},
         {"roll_index", r.rollIndex},
         {"skips_used", r.skipsUsed},
+        {"current_attempts", r.currentAttempts},
+        {"current_duration_sec", r.currentDurationSec},
+        {"total_attempts", r.totalAttempts},
+        {"total_duration_sec", r.totalDurationSec},
         {"history", historyToJson(r.history)}
     });
 }
@@ -90,6 +98,8 @@ geode::Result<ClearedDemon> matjson::Serialize<ClearedDemon>::fromJson(const mat
     c.levelID = v["level_id"].as<int>().unwrapOr(0);
     c.position = v["position"].as<int>().unwrapOr(0);
     c.goalPercent = std::clamp(v["goal_percent"].as<int>().unwrapOr(100), 1, 100);
+    c.attempts = std::max(0, v["attempts"].as<int>().unwrapOr(0));
+    c.durationSec = std::max(0, v["duration_sec"].as<int>().unwrapOr(0));
     return geode::Ok(std::move(c));
 }
 
@@ -99,6 +109,8 @@ matjson::Value matjson::Serialize<ClearedDemon>::toJson(const ClearedDemon& c) {
         {"level_id", c.levelID},
         {"position", c.position},
         {"goal_percent", c.goalPercent},
+        {"attempts", c.attempts},
+        {"duration_sec", c.durationSec}
     });
 }
 
@@ -111,6 +123,9 @@ geode::Result<ArchivedRun> matjson::Serialize<ArchivedRun>::fromJson(const matjs
     a.mode = v["mode"].asString().unwrapOr("Completion");
     a.streak = std::max(0, v["streak"].as<int>().unwrapOr(0));
     a.finished = v["finished"].as<bool>().unwrapOr(false);
+    a.seed = v["seed"].asString().unwrapOr("");
+    a.totalAttempts = std::max(0, v["total_attempts"].as<int>().unwrapOr(0));
+    a.totalDurationSec = std::max(0, v["total_duration_sec"].as<int>().unwrapOr(0));
 
     if (auto arr = v["history"].asArray(); arr.isOk()) {
         for (const auto& item : arr.unwrap()) {
@@ -131,6 +146,9 @@ matjson::Value matjson::Serialize<ArchivedRun>::toJson(const ArchivedRun& a) {
         {"streak", a.streak},
         {"finished", a.finished},
         {"history", historyToJson(a.history)},
-        {"skips_used", a.skipsUsed}
+        {"skips_used", a.skipsUsed},
+        {"seed", a.seed},
+        {"total_attempts", a.totalAttempts},
+        {"total_duration_sec", a.totalDurationSec}
     });
 }

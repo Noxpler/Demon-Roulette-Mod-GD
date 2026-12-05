@@ -1,3 +1,6 @@
+# v1.4.9
+- Detailed Run Archive & Stats: Show full cleared level history for archived runs, seed, skips, attempts, and duration.
+
 # v1.4.8
 - Added option to show level info (rank + name) in the ingame goal level hud.
 

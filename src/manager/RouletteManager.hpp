@@ -36,6 +36,12 @@ class RouletteManager {
         int getSkipsUsed() const { return m_run.skipsUsed; }
         int getMaxSkips() const { return m_maxSkips;}
 
+        void recordAttempt(int levelID);
+        void addPlayTime(int levelID, int seconds, bool save = false);
+        const std::string& getRunSeed() const { return m_run.runSeed; }
+        int getTotalAttempts() const { return m_run.totalAttempts; }
+        int getTotalDurationSec() const { return m_run.totalDurationSec; }
+
         std::vector<DemonEntry> buildSpinCards(const DemonEntry& winner) const;
 
         void setWheelNeighbors(std::optional<DemonEntry> left, std::optional<DemonEntry> right);

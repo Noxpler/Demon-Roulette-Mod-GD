@@ -16,6 +16,8 @@ struct ClearedDemon {
     int levelID = 0;
     int position = 0;
     int goalPercent = 100;
+    int attempts = 0;
+    int durationSec = 0;
 };
 
 struct RunState {
@@ -28,6 +30,10 @@ struct RunState {
     std::string runSeed;
     int rollIndex = 0;
     int skipsUsed = 0;
+    int currentAttempts = 0;
+    int currentDurationSec = 0;
+    int totalAttempts = 0;
+    int totalDurationSec = 0;
     std::vector<ClearedDemon> history;
 };
 
@@ -35,8 +41,11 @@ struct ArchivedRun {
     std::string timestamp;
     std::string source;
     std::string mode;
+    std::string seed;
     int streak = 0;
     bool finished = false;
     int skipsUsed = 0;
+    int totalAttempts = 0;
+    int totalDurationSec = 0;
     std::vector<ClearedDemon> history;
 };

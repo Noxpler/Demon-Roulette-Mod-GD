@@ -172,6 +172,7 @@ class $modify(MyPlayLayer, PlayLayer) {
         int m_hudShowInfo = -1;
         int m_clearedPos = 0;
         std::string m_clearedName;
+        float m_timeAccum = 0.f;
     };
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
@@ -367,13 +368,27 @@ class $modify(MyPlayLayer, PlayLayer) {
             !this->m_isPracticeMode &&
             !this->m_isTestMode &&
             this->m_startPosObject == nullptr &&
-            !this->m_levelEndAnimationStarted 
+            !this->m_levelEndAnimationStarted
         ) {
             float curPct = std::clamp(this->getCurrentPercent(), 0.f, 100.f);
             if (curPct - m_fields->m_lastPct > 50.f) {
                 m_fields->m_instantCompleted = true;
             }
             m_fields->m_lastPct = curPct;
+
+            if (!isUnfairState() && this->m_player1 && !this->m_player1->m_isDead) {
+                auto* mgr = RouletteManager::get();
+                int id = this->m_level ? this->m_level->m_levelID.value() : 0;
+
+                if (id > 0 && mgr->getActiveTarget() && mgr->getActiveTarget()->levelID == id) {
+                    m_fields->m_timeAccum += dt;
+                    if (m_fields->m_timeAccum >= 1.f) {
+                        int secs = static_cast<int>(m_fields->m_timeAccum);
+                        m_fields->m_timeAccum -= static_cast<float>(secs);
+                        mgr->addPlayTime(id, secs, false);
+                    }
+                }
+            }
         }
 
         reportCurrent();
@@ -404,6 +419,12 @@ class $modify(MyPlayLayer, PlayLayer) {
     }
 
     void onQuit() {
+        if (this->m_level) {
+            int secs = static_cast<int>(m_fields->m_timeAccum);
+            m_fields->m_timeAccum = 0.f;
+            RouletteManager::get()->addPlayTime(this->m_level->m_levelID.value(), secs, true);
+        }
+
         reportCurrent();
         PlayLayer::onQuit();
     }
@@ -443,5 +464,9 @@ class $modify(MyPlayLayer, PlayLayer) {
         m_fields->m_instantCompleted = false;
         m_fields->m_lastPct = 0.f;
         PlayLayer::resetLevel();
+
+        if (this->m_level && !isUnfairState()) {
+            RouletteManager::get()->recordAttempt(this->m_level->m_levelID.value());
+        }
     }
 };
