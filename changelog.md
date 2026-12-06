@@ -1,5 +1,5 @@
-# v1.4.10
-- Added 1-Click Seed Controls & QoL: `Quick Copy/Paste/Random Seed buttons` in the popup, `un-downloaded level indicator`, and `optional keybinds`.
+# v1.4.11 (v1.4.10)
+- Added 1-Click Seed Controls & QoL: `Quick Copy/Paste/Random Seed buttons` in the popup (top right button, next to the history button), `un-downloaded level indicator`, and `optional keybinds`.
 
 # v1.4.9
 - `Detailed Run Archive & Stats`: Show full cleared level history for archived runs, seed, skips, attempts, and duration.

@@ -15,6 +15,7 @@
 #include <Geode/binding/GameLevelManager.hpp>
 #include <Geode/binding/GJGameLevel.hpp>
 #include <Geode/utils/random.hpp>
+#include "SeedPopup.hpp"
 
 using namespace geode::prelude;
 
@@ -125,7 +126,7 @@ bool RoulettePopup::init() {
     m_filterLabel = CCLabelBMFont::create("Source: AREDL | Mode: Completion", "bigFont.fnt");
     m_filterLabel->setAnchorPoint({0.f, 0.5f});
     m_filterLabel->setPosition({leftEdge, m_size.height - 52.f});
-    m_filterLabel->limitLabelWidth(310.f, 0.40f, 0.16f);
+    m_filterLabel->limitLabelWidth(284.f, 0.40f, 0.16f);
     m_mainLayer->addChild(m_filterLabel, 2);
 
     // top right icon helper (settings, refresh and history button)
@@ -144,6 +145,7 @@ bool RoulettePopup::init() {
 
     addIconBtn("GJ_optionsBtn_001.png", 0.45f, {rightEdge, topBtnY}, menu_selector(RoulettePopup::onOpenSettings));
     addIconBtn("GJ_updateBtn_001.png", 0.45f, {rightEdge - 26.f, topBtnY}, menu_selector(RoulettePopup::onRefreshList));
+    addIconBtn("GJ_sMagicIcon_001.png", 0.75f, {rightEdge - 78.f, topBtnY}, menu_selector(RoulettePopup::onOpenSeed));
     addIconBtn("GJ_statsBtn_001.png", 0.45f, {rightEdge - 52.f, topBtnY}, menu_selector(RoulettePopup::onOpenHistory));
 
     m_rollingLayer = RollingLayer::create({410.f, 70.f});
@@ -223,7 +225,7 @@ void RoulettePopup::refreshUI(bool syncWheel) {
         std::string seedTxt = seed.empty() ? "" : fmt::format(" | Seed: {}", seed);
 
         m_filterLabel->setString(fmt::format("{} | {} | {}{}", mgr->getSource(), mode, range, seedTxt).c_str());
-        m_filterLabel->limitLabelWidth(310.f, 0.40f, 0.16f);
+        m_filterLabel->limitLabelWidth(284.f, 0.40f, 0.16f);
     }
 
     updateButtons();
@@ -406,4 +408,13 @@ void RoulettePopup::onRestart(CCObject*) {
             }
         }
     );
+}
+
+void RoulettePopup::onOpenSeed(CCObject*) {
+    Ref<RoulettePopup> self = this;
+    SeedPopup::create([self]() {
+        if (self && self->getParent()) {
+            self->refreshUI();
+        }
+    })->show();
 }

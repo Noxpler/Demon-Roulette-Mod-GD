@@ -33,6 +33,7 @@ protected:
     void onRefreshList(cocos2d::CCObject*);
     void onOpenSettings(cocos2d::CCObject*);
     void onPlay(cocos2d::CCObject*);
+    void onOpenSeed(cocos2d::CCObject*);
 
     void onSpin(cocos2d::CCObject*);
     void onStop(cocos2d::CCObject*);
