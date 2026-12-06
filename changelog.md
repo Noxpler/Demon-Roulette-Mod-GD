@@ -1,11 +1,14 @@
+# v1.4.10
+- Added 1-Click Seed Controls & QoL: `Quick Copy/Paste/Random Seed buttons` in the popup, `un-downloaded level indicator`, and `optional keybinds`.
+
 # v1.4.9
-- Detailed Run Archive & Stats: Show full cleared level history for archived runs, seed, skips, attempts, and duration.
+- `Detailed Run Archive & Stats`: Show full cleared level history for archived runs, seed, skips, attempts, and duration.
 
 # v1.4.8
-- Added option to show level info (rank + name) in the ingame goal level hud.
+- Added option to `show level info (rank + name)` in the ingame goal level hud.
 
 # v1.4.7
-- Fixed Goal HUD appearing in non rolled levels.
+- Fixed `Goal HUD appearing in non rolled levels`.
 
 # v1.4.6
 - Added Quick Spin Next Button: added a `next demon` button in the `pause menu`.

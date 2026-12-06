@@ -7,12 +7,61 @@
 #include <cmath>
 #include <Geode/ui/Notification.hpp>
 #include <Geode/binding/FMODAudioEngine.hpp>
+#include <Geode/utils/random.hpp>
 
 #include "ui/RoulettePopup.hpp"
 #include "manager/RouletteManager.hpp"
 #include "manager/LevelOpener.hpp"
 
 using namespace geode::prelude;
+
+namespace {
+    SettingNodeV3* findSettingNode(CCNode* root, std::string_view modID, std::string_view key) {
+        if (!root) return nullptr;
+
+        if (auto* sn = typeinfo_cast<SettingNodeV3*>(root)) {
+            if (auto setting = sn->getSetting()) {
+                if (setting->getModID() == modID && setting->getKey() == key) {
+                    return sn;
+                }
+            }
+        }
+
+        if (auto* children = root->getChildren()) {
+            for (auto* child : CCArrayExt<CCNode*>(children)) {
+                if (auto* found = findSettingNode(child, modID, key)) return found;
+            }
+        }
+
+        return nullptr;
+    }
+
+    TextInput* findTextInput(CCNode* root) {
+        if (!root) return nullptr;
+        if (auto* ti = typeinfo_cast<TextInput*>(root)) return ti;
+
+        if (auto* children = root->getChildren()) {
+            for (auto* child : CCArrayExt<CCNode*>(children)) {
+                if (auto* found = findTextInput(child)) return found;
+            }
+        }
+
+        return nullptr;
+    }
+
+    void applySeedFromSettings(const std::string& seed) {
+        if (auto* node = findSettingNode(CCScene::get(), Mod::get()->getID(), "run-seed")) {
+            if (auto* input = findTextInput(node)) {
+                input->setString(seed, true);
+            }
+            node->commit();
+        } else {
+            Mod::get()->setSettingValue<std::string>("run-seed", seed);
+        }
+
+        RouletteManager::get()->syncSettings();
+    }
+}
 
 // main screen button
 class $modify(MyMenuLayer, MenuLayer) {
@@ -470,3 +519,74 @@ class $modify(MyPlayLayer, PlayLayer) {
         }
     }
 };
+
+$on_game(Loaded) {
+    listenForKeybindSettingPresses("keybind-open-menu", [](Keybind const&, bool down, bool repeat, double) {
+        if (!down || repeat) return;
+
+        auto* scene = CCScene::get();
+        if (!scene || typeinfo_cast<CCTransitionScene*>(scene)) return;
+
+        if (auto* existing = scene->getChildByType<RoulettePopup>(0)) {
+            existing->onClose(nullptr);
+            return;
+        }
+
+        if (auto* pl = PlayLayer::get(); pl && !pl->m_isPaused) return;
+        RoulettePopup::create()->show();
+    });
+
+    ButtonSettingPressedEventV3(Mod::get(), "seed-actions").listen([](std::string_view buttonKey) {
+        if (buttonKey == "random") {
+            auto num = utils::random::generate<uint32_t>(uint32_t{100000}, uint32_t{1000000});
+            std::string seed = fmt::format("DR-{}", num);
+
+            applySeedFromSettings(seed);
+            clipboard::write(seed);
+
+            Notification::create(fmt::format("New seed: {} (copied!)", seed), NotificationIcon::Success)->show();
+
+        } else if (buttonKey == "copy") {
+            std::string seed;
+            if (auto* node = findSettingNode(CCScene::get(), Mod::get()->getID(), "run-seed")) {
+                if (auto* input = findTextInput(node)) {
+                    seed = utils::string::trim(input->getString());
+                }
+            }
+
+            if (seed.empty()) {
+                seed = utils::string::trim(Mod::get()->getSettingValue<std::string>("run-seed"));
+            }
+
+            if (seed.empty()) {
+                seed = RouletteManager::get()->getRunSeed();
+            }
+
+            if (seed.empty()) {
+                Notification::create("No seed set! Click Random first.", NotificationIcon::Warning)->show();
+                return;
+            }
+
+            clipboard::write(seed);
+
+            Notification::create(fmt::format("Copied seed: {}", seed), NotificationIcon::Success)->show();
+
+        } else if (buttonKey == "paste") {
+            auto pasted = utils::string::trim(clipboard::read());
+
+            if (pasted.empty()) {
+                Notification::create("Clipboard is empty!", NotificationIcon::Warning)->show();
+                return;
+            }
+
+            if (pasted.size() > 64) {
+                Notification::create("Clipboard text is too long for a seed!", NotificationIcon::Warning)->show();
+                return;
+            }
+
+            applySeedFromSettings(pasted);
+
+            Notification::create(fmt::format("Pasted seed: {}", pasted), NotificationIcon::Success)->show();
+        }
+    }).leak();
+}

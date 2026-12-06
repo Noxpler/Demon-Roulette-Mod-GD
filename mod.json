@@ -8,9 +8,9 @@
 	},
 	"id": "centidevs.demon-roulette",
 	"name": "Demon Roulette",
-	"version": "v1.4.9",
+	"version": "v1.4.10",
 	"developer": "CentiDevs",
-	"description": "Spin the wheel on a random demon from AREDL or Pointercrate, track your progress and streak, and jump straight to the level.",
+	"description": "Roll demons, track streaks, jump to levels.",
 	"tags": [
 		"gameplay",
 		"online",
@@ -90,6 +90,16 @@
 			"name": "Run Seed",
 			"description": "Optional seed so others roll the same demon order. Leave empty for random.",
 			"default": ""
+		},
+		"seed-actions": {
+			"type": "button",
+			"name": "Seed Controls",
+			"description": "Quickly generate, copy, or paste a run seed.",
+			"buttons": {
+				"random": "Random",
+				"copy": "Copy",
+				"paste": "Paste"
+			}
 		},
 		"include-two-player": {
 			"type": "bool",
@@ -255,6 +265,17 @@
 				"slider": false,
 				"input": true
 			}
+		},
+		"keybind-header": {
+			"type": "title",
+			"name": "Keybinds"
+		},
+		"keybind-open-menu": {
+			"type": "keybind",
+			"name": "Open Roulette Menu",
+			"description": "Optional shortcut to open or close the Demon Roulette popup.",
+			"category": "universal",
+			"default": []
 		}
 	}
 }

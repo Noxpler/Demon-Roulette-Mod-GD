@@ -12,6 +12,9 @@
 #include <Geode/ui/MDPopup.hpp>
 #include <Geode/utils/general.hpp>
 #include <Geode/binding/FMODAudioEngine.hpp>
+#include <Geode/binding/GameLevelManager.hpp>
+#include <Geode/binding/GJGameLevel.hpp>
+#include <Geode/utils/random.hpp>
 
 using namespace geode::prelude;
 
@@ -178,11 +181,18 @@ void RoulettePopup::refreshUI(bool syncWheel) {
 
     if (m_targetLabel) {
         if (auto& target = mgr->getActiveTarget()) {
-            m_targetLabel->setString(fmt::format("#{} {} (ID: {})", target->position, target->name, target->levelID).c_str());
+            auto* saved = GameLevelManager::sharedState()->getSavedLevel(target->levelID);
+            bool downloaded = saved && !saved->m_levelString.empty();
+            std::string dlTag = downloaded ? "" : " [Not Downloaded]";
+
+            m_targetLabel->setString(fmt::format("#{} {} (ID: {}){}", target->position, target->name, target->levelID, dlTag).c_str());
+            m_targetLabel->setColor(downloaded ? ccColor3B{255, 255, 255} : ccColor3B{255, 210, 120});
         } else if (mgr->isRouletteFinished()) {
             m_targetLabel->setString("Roulette Complete! Press Reset for a new run");
+            m_targetLabel->setColor({255, 255, 255});
         } else {
             m_targetLabel->setString("No Active Target - Press Start!");
+            m_targetLabel->setColor({255, 255, 255});
         }
         m_targetLabel->limitLabelWidth(292.f, 0.35f, 0.14f);
     }
