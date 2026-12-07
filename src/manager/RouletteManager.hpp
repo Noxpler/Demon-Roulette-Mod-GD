@@ -51,6 +51,10 @@ class RouletteManager {
         std::string summaryMarkdown() const;
         std::string summaryText() const;
 
+        bool hasActiveRun() const { return m_run.activeTarget.has_value() || m_run.streak > 0 || m_run.rouletteFinished; }
+        const std::string& getRunSource() const { return m_run.source.empty() ? m_source : m_run.source; }
+        const std::string& getRunMode() const { return m_run.mode.empty() ? m_progressionMode : m_run.mode; }
+
     private:
         RouletteManager();
         ~RouletteManager();

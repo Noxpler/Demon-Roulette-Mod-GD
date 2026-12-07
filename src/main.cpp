@@ -117,6 +117,7 @@ class $modify(MyPauseLayer, PauseLayer) {
         RoulettePopup::create()->show();
     }
 
+    public:
     void onQuickNext(CCObject*) {
         if (m_fields->m_spinning) return;
 
@@ -486,5 +487,22 @@ $on_game(Loaded) {
 
         if (auto* pl = PlayLayer::get(); pl && !pl->m_isPaused) return;
         RoulettePopup::create()->show();
+    });
+
+    listenForKeybindSettingPresses("keybind-next-demon", [](Keybind const&, bool down, bool repeat, double) {
+        if (!down || repeat) return;
+
+        auto* pl = PlayLayer::get();
+        if (!pl || !pl->m_isPaused) return;
+
+        auto* scene = CCScene::get();
+        if (!scene || typeinfo_cast<CCTransitionScene*>(scene)) return;
+
+        if (scene->getChildByType<RoulettePopup>(0)) return;
+
+        if (auto* pause = scene->getChildByType<PauseLayer>(0)) {
+            static_cast<MyPauseLayer*>(pause)->onQuickNext(nullptr);
+        }
+        
     });
 }

@@ -216,15 +216,20 @@ void RoulettePopup::refreshUI(bool syncWheel) {
 
     if (m_filterLabel) {
         auto* mod = Mod::get();
-        auto mode = mod->getSettingValue<std::string>("progression-mode");
+        auto mode = mgr->getRunMode();
+        auto src = mgr->getRunSource();
+
         std::string range = mod->getSettingValue<bool>("use-custom-range")
             ? fmt::format("#{} - #{}", mod->getSettingValue<int64_t>("range-start"), mod->getSettingValue<int64_t>("range-end"))
             : mod->getSettingValue<std::string>("rank-preset");
 
         auto seed = utils::string::trim(mod->getSettingValue<std::string>("run-seed"));
         std::string seedTxt = seed.empty() ? "" : fmt::format(" | Seed: {}", seed);
+        std::string lockTxt = mgr->hasActiveRun() && (src != mgr->getSource() || mode != mod->getSettingValue<std::string>("progression-mode"))
+            ? " [Locked]"
+            : "";
 
-        m_filterLabel->setString(fmt::format("{} | {} | {}{}", mgr->getSource(), mode, range, seedTxt).c_str());
+        m_filterLabel->setString(fmt::format("{} | {} | {}{}{}", src, mode, range, seedTxt, lockTxt).c_str());
         m_filterLabel->limitLabelWidth(284.f, 0.40f, 0.16f);
     }
 

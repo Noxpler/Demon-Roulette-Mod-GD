@@ -8,7 +8,7 @@
 	},
 	"id": "centidevs.demon-roulette",
 	"name": "Demon Roulette",
-	"version": "v1.4.11",
+	"version": "v1.4.12",
 	"developer": "CentiDevs",
 	"description": "Roll demons, track streaks, jump to levels.",
 	"tags": [
@@ -265,6 +265,13 @@
 			"name": "Open Roulette Menu",
 			"description": "Optional shortcut to open or close the Demon Roulette popup.",
 			"category": "universal",
+			"default": []
+		},
+		"keybind-next-demon": {
+			"type": "keybind",
+			"name": "Quick Next Demon",
+			"description": "While paused in a level, roll and jump straight to the next demon.",
+			"category": "gameplay",
 			"default": []
 		}
 	}

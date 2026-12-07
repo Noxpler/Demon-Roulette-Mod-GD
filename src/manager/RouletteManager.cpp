@@ -116,7 +116,7 @@ void RouletteManager::fetchRouletteData(std::function<void(bool ok)> callback, b
     }
     m_isFetching = true;
 
-        std::string src = m_source;
+        std::string src = getRunSource();
 
         auto onLoaded = [this, src, callback = std::move(callback)](std::optional<matjson::Value> json) mutable {
 
@@ -197,6 +197,12 @@ void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onDone
             m_run.requiredPercent = m_percentStart;
         }
 
+        if (!isSkip && m_run.streak == 0 && !m_run.rouletteFinished) {
+            m_run.requiredPercent = m_percentStart;
+            m_run.source = m_source;
+            m_run.mode = m_progressionMode;
+        }
+
         std::unordered_set<int> clearedIDs;
         if (m_noRepeatPool) {
             for (const auto& c : m_run.history) {
@@ -256,7 +262,7 @@ void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onDone
         if (onDone) onDone(m_run.activeTarget);
     };
 
-    if (!m_rouletteData.empty() && m_loadedSource == m_source) {
+    if (!m_rouletteData.empty() && m_loadedSource == getRunSource()) {
         pick();
         return;
     };
@@ -270,7 +276,7 @@ void RouletteManager::spin(std::function<void(std::optional<DemonEntry>)> onDone
 }
 
 int RouletteManager::getGoalPercent() const {
-    if (Mod::get()->getSettingValue<std::string>("progression-mode") == "% At A Time") {
+    if (getRunMode() == "% At A Time") {
         return std::clamp(m_run.requiredPercent, 1, 100);
     }
     return 100;
@@ -370,6 +376,8 @@ void RouletteManager::stopRun() {
     m_run.currentDurationSec = 0;
     m_run.totalAttempts = 0;
     m_run.totalDurationSec = 0;
+    m_run.source.clear();
+    m_run.mode.clear();
 
     saveActiveRun();
 }
@@ -446,8 +454,8 @@ void RouletteManager::archiveCurrentRun() {
 
     ArchivedRun entry;
     entry.timestamp = buf;
-    entry.source = m_source;
-    entry.mode = m_progressionMode;
+    entry.source = getRunSource();
+    entry.mode = getRunMode();
     entry.streak = m_run.streak;
     entry.finished = m_run.rouletteFinished;
     entry.history = m_run.history;
@@ -475,7 +483,7 @@ std::string RouletteManager::summaryMarkdown() const {
         "- **Seed:** {} | **Skips Used:** {}\n"
         "- **Attempts:** {} | **Duration:** {}\n\n",
 
-        m_source, m_progressionMode, m_run.streak, m_run.bestStreak, seedTxt, skipTxt, m_run.totalAttempts, formatDuration(m_run.totalDurationSec)
+        getRunSource(), getRunMode(), m_run.streak, m_run.bestStreak, seedTxt, skipTxt, m_run.totalAttempts, formatDuration(m_run.totalDurationSec)
     );
 
     if (m_run.history.empty()) {
@@ -498,7 +506,7 @@ std::string RouletteManager::summaryMarkdown() const {
             std::string archSeed = a.seed.empty() ? "Random" : a.seed;
 
             md += fmt::format("- **{}** | {} ({}) | Streak: {} | Skips: {} | Atts: {} | Time: {} | Seed: {}{}\n",
-            a.timestamp, a.source, a.mode, a.streak, a.skipsUsed, a.finished ? " [Finished]" : "", a.totalAttempts, formatDuration(a.totalDurationSec), archSeed, a.finished ? " [Finished]" : ""
+            a.timestamp, a.source, a.mode, a.streak, a.skipsUsed, a.totalAttempts, formatDuration(a.totalDurationSec), archSeed, a.finished ? " [Finished]" : ""
             );
 
             for (size_t i = 0; i < a.history.size(); ++i) {
@@ -516,7 +524,7 @@ std::string RouletteManager::summaryText() const {
 
     std::string txt = fmt::format(
         "Demon Roulette ({} / {}) - Streak: {} (Best: {}) - Skips: {} - Atts: {} - Time: {} - Seed: {}\n",
-        m_source, m_progressionMode, m_run.streak, m_run.bestStreak, m_run.skipsUsed, m_run.totalAttempts, formatDuration(m_run.totalDurationSec), seedTxt
+        getRunSource(), getRunMode(), m_run.streak, m_run.bestStreak, m_run.skipsUsed, m_run.totalAttempts, formatDuration(m_run.totalDurationSec), seedTxt
     );
 
     for (size_t i = 0; i < m_run.history.size(); ++i) {

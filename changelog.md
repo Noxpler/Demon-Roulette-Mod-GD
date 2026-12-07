@@ -1,3 +1,8 @@
+# v1.4.12
+- Added a **Next Demon** keybind setting (`keybind-next-demon`) to advance to the next demon directly from the pause menu.
+- Locked **Source** and **Progression Mode** per active run so changing settings mid-run won't break or alter the current roulette.
+- Updated the popup top bar to display the active run's source and mode (with a `[Locked]` indicator when settings differ) and included them in run summaries and history.
+
 # v1.4.11 (v1.4.10)
 - Added 1-Click Seed Controls & QoL: `Quick Copy/Paste/Random Seed buttons` in the popup (top right button, next to the history button), `un-downloaded level indicator`, and `optional keybinds`.
 

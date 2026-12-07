@@ -55,6 +55,8 @@ geode::Result<RunState> matjson::Serialize<RunState>::fromJson(const matjson::Va
     r.currentDurationSec = std::max(0, v["current_duration_sec"].as<int>().unwrapOr(0));
     r.totalAttempts = std::max(0, v["total_attempts"].as<int>().unwrapOr(0));
     r.totalDurationSec = std::max(0, v["total_duration_sec"].as<int>().unwrapOr(0));
+    r.source = v["source"].asString().unwrapOr("");
+    r.mode = v["mode"].asString().unwrapOr("");
 
     if (auto arr = v["history"].asArray(); arr.isOk()) {
         for (const auto& item : arr.unwrap()) {
@@ -87,7 +89,9 @@ matjson::Value matjson::Serialize<RunState>::toJson(const RunState& r) {
         {"current_duration_sec", r.currentDurationSec},
         {"total_attempts", r.totalAttempts},
         {"total_duration_sec", r.totalDurationSec},
-        {"history", historyToJson(r.history)}
+        {"history", historyToJson(r.history)},
+        {"source", r.source},
+        {"mode", r.mode}
     });
 }
 

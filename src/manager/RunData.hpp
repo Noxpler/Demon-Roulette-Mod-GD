@@ -35,6 +35,8 @@ struct RunState {
     int totalAttempts = 0;
     int totalDurationSec = 0;
     std::vector<ClearedDemon> history;
+    std::string source;
+    std::string mode;
 };
 
 struct ArchivedRun {
