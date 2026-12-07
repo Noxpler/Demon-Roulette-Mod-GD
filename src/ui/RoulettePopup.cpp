@@ -16,6 +16,7 @@
 #include <Geode/binding/GJGameLevel.hpp>
 #include <Geode/utils/random.hpp>
 #include "SeedPopup.hpp"
+#include "SlotPickerPopup.hpp"
 
 using namespace geode::prelude;
 
@@ -240,7 +241,7 @@ void RoulettePopup::updateButtons() {
     auto* mgr = RouletteManager::get();
     bool hasTarget = mgr->getActiveTarget().has_value();
     bool hasRun = hasTarget || mgr->getStreak() > 0 || mgr->isRouletteFinished();
-    bool hasSave = mgr->hasSavedRun();
+    bool hasSave = mgr->hasAnySavedRun();
     bool spinLocked = hasTarget && !mgr->canSkip();
     bool busy = m_rollingLayer && m_rollingLayer->isAnimating();
 
@@ -381,18 +382,19 @@ void RoulettePopup::onStop(CCObject*) {
 }
 
 void RoulettePopup::onSave(CCObject*) {
-    RouletteManager::get()->saveManualSnapshot();
-    refreshUI();
-    Notification::create("Saved current run!", NotificationIcon::Success)->show();
+    Ref<RoulettePopup> self = this;
+
+    SlotPickerPopup::create(true, [self]() {
+        if (self && self->getParent()) self->refreshUI();
+    })->show();
 }
 
 void RoulettePopup::onLoadSave(CCObject*) {
-    if (RouletteManager::get()->loadManualSnapshot()) {
-        refreshUI();
-        Notification::create("Loaded saved run!", NotificationIcon::Success)->show();
-    } else {
-        Notification::create("No saved run found.", NotificationIcon::Warning)->show();
-    }
+    Ref<RoulettePopup> self = this;
+
+    SlotPickerPopup::create(false, [self]() {
+        if (self && self->getParent()) self->refreshUI();
+    })->show();
 }
 
 void RoulettePopup::onRestart(CCObject*) {

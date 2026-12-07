@@ -1,3 +1,8 @@
+# v1.4.13
+- Added **3 Save Slots** so you can save, overwrite, load, and delete multiple runs.
+- Added per-slot summaries showing the run's source, streak, target rank, and current progress.
+- Any existing manual save was placed into **Slot 1**.
+
 # v1.4.12
 - Added a **Next Demon** keybind setting (`keybind-next-demon`) to advance to the next demon directly from the pause menu.
 - Locked **Source** and **Progression Mode** per active run so changing settings mid-run won't break or alter the current roulette.

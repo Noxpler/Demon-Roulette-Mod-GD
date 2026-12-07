@@ -382,20 +382,86 @@ void RouletteManager::stopRun() {
     saveActiveRun();
 }
 
-void RouletteManager::saveManualSnapshot() {
-    Mod::get()->setSavedValue("manual_save", m_run);
+namespace {
+    std::string saveSlotKey(int slot) {
+        return fmt::format("manual_save_{}", std::clamp(slot, 1, RouletteManager::kSaveSlotCount));
+    }
+
+    std::string resolveReadSlotKey(int slot) {
+        auto key = saveSlotKey(slot);
+        auto* mod = Mod::get();
+
+        if (slot == 1 && !mod->hasSavedValue(key) && mod->hasSavedValue("manual_save")) {
+            return "manual_save";
+        }
+
+        return key;
+    }
 }
 
-bool RouletteManager::hasSavedRun() const {
-    return Mod::get()->hasSavedValue("manual_save");
+void RouletteManager::saveManualSnapshot(int slot) {
+    Mod::get()->setSavedValue(saveSlotKey(slot), m_run);
+
+    if (slot == 1 && Mod::get()->hasSavedValue("manual_save")) {
+        Mod::get()->getSaveContainer().erase("manual_save");
+    }
 }
 
-bool RouletteManager::loadManualSnapshot() {
-    if (!hasSavedRun()) return false;
-    m_run = Mod::get()->getSavedValue<RunState>("manual_save", {});
+bool RouletteManager::hasSavedRun(int slot) const {
+    return Mod::get()->hasSavedValue(resolveReadSlotKey(slot));
+}
+
+bool RouletteManager::hasAnySavedRun() const {
+    for (int i = 1; i <= kSaveSlotCount; ++i) {
+        if (hasSavedRun(i)) return true;
+    }
+
+    return false;
+}
+
+bool RouletteManager::clearSavedSlot(int slot) {
+    auto* mod = Mod::get();
+    bool removed = false;
+    auto key = saveSlotKey(slot);
+
+    if (mod->hasSavedValue(key)) {
+        mod->getSaveContainer().erase(key);
+        removed = true;
+    }
+
+    if (slot == 1 && mod->hasSavedValue("manual_save")) {
+        mod->getSaveContainer().erase("manual_save");
+        removed = true;
+    }
+
+    return removed;
+}
+
+std::string RouletteManager::getSaveSlotSummary(int slot) const {
+    if (!hasSavedRun(slot)) return "Empty";
+
+    auto run = Mod::get()->getSavedValue<RunState>(resolveReadSlotKey(slot), {});
+    std::string src = run.source.empty() ? m_source : run.source;
+
+    if (run.activeTarget) {
+        return fmt::format("{} | {} | #{} ({}%)", src, fmt::format("Streak {}", run.streak), run.activeTarget->position, run.currentPercent);
+    }
+
+    if (run.rouletteFinished) {
+        return fmt::format("{} | Complete | Streak {}", src, run.streak);
+    }
+
+    return fmt::format("{} | Streak {}", src, run.streak);
+}
+
+bool RouletteManager::loadManualSnapshot(int slot) {
+    if (!hasSavedRun(slot)) return false;
+
+    m_run = Mod::get()->getSavedValue<RunState>(resolveReadSlotKey(slot), {});
     m_leftCard.reset();
     m_rightCard.reset();
     saveActiveRun();
+
     return true;
 }
 

@@ -24,9 +24,13 @@ class RouletteManager {
         bool isRouletteFinished() const {return m_run.rouletteFinished;}
 
         void stopRun();
-        void saveManualSnapshot();
-        bool loadManualSnapshot();
-        bool hasSavedRun() const;
+        static constexpr int kSaveSlotCount = 3;
+        void saveManualSnapshot(int slot = 1);
+        bool loadManualSnapshot(int slot = 1);
+        bool clearSavedSlot(int slot);
+        bool hasSavedRun(int slot = 1) const;
+        bool hasAnySavedRun() const;
+        std::string getSaveSlotSummary(int slot) const;
         void restartRun();
 
         void syncSettings();
