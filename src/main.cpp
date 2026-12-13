@@ -61,6 +61,7 @@ class $modify(MyPauseLayer, PauseLayer) {
 
     void customSetup() {
         PauseLayer::customSetup();
+        if (this->m_isEditorLevel || !PlayLayer::get()) return;
 
         auto* spr = CircleButtonSprite::createWithSpriteFrameName(
             "diffIcon_06_btn_001.png",

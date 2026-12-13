@@ -1,3 +1,6 @@
+# v1.4.14
+- Removed Demon Roulette and Quick Next Buttons from the editor pause menu.
+
 # v1.4.13
 - Added **3 Save Slots** so you can save, overwrite, load, and delete multiple runs.
 - Added per-slot summaries showing the run's source, streak, target rank, and current progress.
