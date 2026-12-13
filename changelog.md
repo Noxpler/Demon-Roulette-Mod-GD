@@ -1,4 +1,4 @@
-# v1.4.14
+# v1.4.15
 - Removed Demon Roulette and Quick Next Buttons from the editor pause menu.
 
 # v1.4.13
