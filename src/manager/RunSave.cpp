@@ -21,6 +21,7 @@ geode::Result<DemonEntry> matjson::Serialize<DemonEntry>::fromJson(const matjson
     e.position = v["position"].as<int>().unwrapOr(0);
     e.twoPlayer = v["two_player"].as<bool>().unwrapOr(false);
     e.source = v["source"].asString().unwrapOr("AREDL");
+    e.creator = v["creator"].asString().unwrapOr("");
     return geode::Ok(std::move(e));
 }
 
@@ -30,7 +31,8 @@ matjson::Value matjson::Serialize<DemonEntry>::toJson(const DemonEntry& e) {
         {"level_id", e.levelID},
         {"position", e.position},
         {"two_player", e.twoPlayer},
-        {"source", e.source}
+        {"source", e.source},
+        {"creator", e.creator}
     });
 }
 
@@ -104,6 +106,7 @@ geode::Result<ClearedDemon> matjson::Serialize<ClearedDemon>::fromJson(const mat
     c.goalPercent = std::clamp(v["goal_percent"].as<int>().unwrapOr(100), 1, 100);
     c.attempts = std::max(0, v["attempts"].as<int>().unwrapOr(0));
     c.durationSec = std::max(0, v["duration_sec"].as<int>().unwrapOr(0));
+    c.creator = v["creator"].asString().unwrapOr("");
     return geode::Ok(std::move(c));
 }
 
@@ -114,7 +117,8 @@ matjson::Value matjson::Serialize<ClearedDemon>::toJson(const ClearedDemon& c) {
         {"position", c.position},
         {"goal_percent", c.goalPercent},
         {"attempts", c.attempts},
-        {"duration_sec", c.durationSec}
+        {"duration_sec", c.durationSec},
+        {"creator", c.creator}
     });
 }
 

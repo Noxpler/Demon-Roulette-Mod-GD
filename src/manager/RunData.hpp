@@ -9,6 +9,7 @@ struct DemonEntry {
     int position = 0;
     bool twoPlayer = false;
     std::string source;
+    std::string creator;
 };
 
 struct ClearedDemon {
@@ -18,6 +19,7 @@ struct ClearedDemon {
     int goalPercent = 100;
     int attempts = 0;
     int durationSec = 0;
+    std::string creator;
 };
 
 struct RunState {

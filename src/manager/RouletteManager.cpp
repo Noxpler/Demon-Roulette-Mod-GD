@@ -143,6 +143,7 @@ void RouletteManager::fetchRouletteData(std::function<void(bool ok)> callback, b
             data.levelID = item["level_id"].as<int>().unwrapOr(0);
             data.twoPlayer = item["two_player"].as<bool>().unwrapOr(false);
             data.source = src;
+            data.creator = item["publisher"]["name"].asString().unwrapOr("");
             if (data.levelID != 0) {
                 m_rouletteData.push_back(std::move(data));
             }
@@ -311,13 +312,21 @@ void RouletteManager::reportProgress(int levelID, int percent) {
     int goal = getGoalPercent();
     if (pct < goal) return;
 
+    std::string creator = m_run.activeTarget->creator;
+    if (creator.empty()) {
+        if (auto* saved = GameLevelManager::sharedState()->getSavedLevel(levelID)) {
+            creator = saved->m_creatorName;
+        }
+    }
+
     m_run.history.push_back(ClearedDemon{
         m_run.activeTarget->name,
         m_run.activeTarget->levelID,
         m_run.activeTarget->position,
         goal,
         m_run.currentAttempts,
-        m_run.currentDurationSec
+        m_run.currentDurationSec,
+        creator
     });
 
     std::string demonName = m_run.activeTarget->name;

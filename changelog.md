@@ -1,3 +1,8 @@
+# v1.5.0
+- Upgraded roulette wheel cards with  **level thumbnails** (via Level Thumbnails).
+- Added **creator names** on level cards (from Pointercrate and locally cached GD levels).
+- Added color-coded **rank badges** (Main List gold, Extended List purple, Legacy slate (blue-gray)) and `[2P]` tags for 2-player demons.
+
 # v1.4.15
 - Removed Demon Roulette and Quick Next Buttons from the editor pause menu.
 
